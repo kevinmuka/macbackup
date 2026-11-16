@@ -5,7 +5,6 @@ import io
 import os
 from pathlib import Path
 import pty
-import runpy
 import select
 import shutil
 import subprocess
@@ -15,9 +14,10 @@ import unittest
 from contextlib import redirect_stdout
 from unittest.mock import Mock, patch
 
+from lib.macbackup import inventory, mount, policy, scan, state, transport, ui
+
 
 SCRIPT = Path(__file__).resolve().parents[2] / "home/.config/scripts/macbackup"
-M = runpy.run_path(str(SCRIPT))
 
 
 class MountTests(unittest.TestCase):
@@ -28,7 +28,7 @@ class MountTests(unittest.TestCase):
         self.home = self.base / 'home'
         self.home.mkdir()
         self.config = self.home / '.config/macbackup'
-        M['init_config'](self.config, self.home)
+        policy.init_config(self.config, self.home)
         (self.home / 'Desktop').mkdir()
 
     def test_mount_discards_typed_input_and_restores_terminal(self):
@@ -38,7 +38,7 @@ class MountTests(unittest.TestCase):
         original = termios.tcgetattr(slave)
         with os.fdopen(os.dup(slave), 'rb', buffering=0) as stream, \
              patch('sys.stdin', stream):
-            with M['discard_mount_input']() as fd:
+            with ui.discard_mount_input() as fd:
                 active = termios.tcgetattr(fd)
                 self.assertFalse(active[3] & termios.ECHO)
                 self.assertFalse(active[3] & termios.ICANON)
@@ -63,11 +63,11 @@ class MountTests(unittest.TestCase):
         def inventory(_roots, _name, input_fd):
             stages.append('inventory')
             self.assertFalse(termios.tcgetattr(input_fd)[3] & termios.ECHO)
-            with self.assertRaises(M['ConfigError']):
-                with M['operation_lock'](self.home / '.local/state/macbackup'):
+            with self.assertRaises(policy.ConfigError):
+                with state.operation_lock(self.home / '.local/state/macbackup'):
                     pass
             os.write(master, b'ignored')
-            M['mount_input_wait'](input_fd, 0.1)
+            ui.mount_input_wait(input_fd, 0.1)
             self.assertFalse(select.select([input_fd], [], [], 0)[0])
 
         def startup(input_fd, _timeout):
@@ -80,11 +80,11 @@ class MountTests(unittest.TestCase):
              patch('sys.stdin', stream), redirect_stdout(io.StringIO()), \
              patch('subprocess.Popen', return_value=process), \
              patch('os.path.ismount', return_value=False), \
-             patch.dict(M['mount_operation'].__globals__,
+             patch.dict(vars(mount),
                         {'load_targets': lambda *_args: targets,
                          'mount_current_conflicts': inventory,
                          'mount_input_wait': startup}):
-            self.assertEqual(M['mount_operation'](args, self.config, self.home), 0)
+            self.assertEqual(mount.mount_operation(args, self.config, self.home), 0)
         self.assertEqual(stages, ['inventory', 'startup'])
         self.assertEqual(termios.tcgetattr(slave), original)
         process.terminate.assert_called_once()
@@ -98,7 +98,7 @@ class MountTests(unittest.TestCase):
         with patch('sys.stderr', terminal), \
              patch.dict(os.environ, {'TERM': 'xterm-256color', 'NO_COLOR': '',
                                      'PYTHON_COLORS': '1'}):
-            pulse = M['MountPulse']('Inventory google/plain')
+            pulse = ui.MountPulse('Inventory google/plain')
             pulse.draw(1048576)
             pulse.done('12 entries read')
         output = terminal.getvalue()
@@ -116,14 +116,14 @@ class MountTests(unittest.TestCase):
         terminal = Terminal()
         with patch('sys.stderr', terminal), \
              patch.dict(os.environ, {'NO_COLOR': '1', 'PYTHON_COLORS': ''}):
-            pulse = M['MountPulse']('Starting google/all')
+            pulse = ui.MountPulse('Starting google/all')
             pulse.draw()
             pulse.done('complete')
         self.assertNotIn('\x1b[1;36m', terminal.getvalue())
         self.assertNotIn('\x1b[32m', terminal.getvalue())
         redirected = io.StringIO()
         with patch('sys.stderr', redirected):
-            pulse = M['MountPulse']('Starting google/all')
+            pulse = ui.MountPulse('Starting google/all')
             pulse.done('complete')
         self.assertNotIn('\x1b[', redirected.getvalue())
 
@@ -133,8 +133,8 @@ class MountTests(unittest.TestCase):
         process.poll.return_value = None
         with patch('subprocess.Popen', return_value=process), \
              patch('time.sleep', side_effect=KeyboardInterrupt):
-            with self.assertRaisesRegex(M['ConfigError'], 'interrupted'):
-                M['mount_inventory']('synthetic:', 'google/plain')
+            with self.assertRaisesRegex(policy.ConfigError, 'interrupted'):
+                inventory.mount_inventory('synthetic:', 'google/plain')
         process.terminate.assert_called_once()
         process.wait.assert_called_once()
 
@@ -160,40 +160,40 @@ class MountTests(unittest.TestCase):
         output = io.StringIO()
         def mounted_wait(_input_fd, _timeout):
             # A mounted volume must not hold the operation lock indefinitely.
-            with M['operation_lock'](self.home / '.local/state/macbackup'):
+            with state.operation_lock(self.home / '.local/state/macbackup'):
                 pass
             raise KeyboardInterrupt
         with redirect_stdout(output), patch('shutil.which', return_value='/synthetic/bin/rclone'), \
              patch('subprocess.Popen', side_effect=start), \
              patch('os.path.ismount', side_effect=lambda _path: mounted), \
-             patch.dict(M['mount_operation'].__globals__,
+             patch.dict(vars(mount),
                         {'load_targets': lambda *_args: targets,
                          'mount_input_wait': mounted_wait}):
-            result = M['mount_operation'](args, self.config, self.home)
+            result = mount.mount_operation(args, self.config, self.home)
         self.assertEqual(result, 0)
         process.terminate.assert_called_once()
         point = self.home / 'Desktop/google-plain'
         self.assertIn(f'Volume unmounted: {point}', output.getvalue())
         self.assertFalse(point.exists())
-        decision = M['Policy'](self.config, self.home).decide(point / 'current/file.txt')
+        decision = policy.Policy(self.config, self.home).decide(point / 'current/file.txt')
         self.assertEqual(decision.action, 'skip')
         self.assertEqual(decision.rule, str(point))
 
     def test_mount_fails_before_loading_targets_when_another_operation_is_active(self):
         args = argparse.Namespace(target='google', area='all', mountpoint=None)
-        state = self.home / '.local/state/macbackup'
-        with M['operation_lock'](state), \
+        state_dir = self.home / '.local/state/macbackup'
+        with state.operation_lock(state_dir), \
              patch('shutil.which', return_value='/synthetic/bin/rclone'), \
-             patch.dict(M['mount_operation'].__globals__,
+             patch.dict(vars(mount),
                         {'load_targets': Mock(side_effect=AssertionError('loaded targets'))}):
-            with self.assertRaises(M['ConfigError']):
-                M['mount_operation'](args, self.config, self.home)
+            with self.assertRaises(policy.ConfigError):
+                mount.mount_operation(args, self.config, self.home)
 
     def test_mount_reports_missing_rclone_before_creating_mountpoint(self):
         args = argparse.Namespace(target='google', area='plain', mountpoint=None)
         with patch('shutil.which', return_value=None):
-            with self.assertRaisesRegex(M['ConfigError'], 'rclone'):
-                M['mount_operation'](args, self.config, self.home)
+            with self.assertRaisesRegex(policy.ConfigError, 'rclone'):
+                mount.mount_operation(args, self.config, self.home)
         self.assertFalse((self.home / 'Desktop/google-plain').exists())
 
     def test_mount_keeps_preexisting_empty_mountpoint(self):
@@ -215,8 +215,8 @@ class MountTests(unittest.TestCase):
         with patch('subprocess.Popen', side_effect=start), \
              patch('os.path.ismount', side_effect=lambda _path: mounted), \
              patch('time.sleep', side_effect=KeyboardInterrupt), \
-             patch.dict(M['mount_operation'].__globals__, {'load_targets': lambda *_args: targets}):
-            self.assertEqual(M['mount_operation'](args, self.config, self.home), 0)
+             patch.dict(vars(mount), {'load_targets': lambda *_args: targets}):
+            self.assertEqual(mount.mount_operation(args, self.config, self.home), 0)
         self.assertTrue(point.is_dir())
 
     def test_external_eject_is_a_clean_shutdown(self):
@@ -235,8 +235,8 @@ class MountTests(unittest.TestCase):
         targets = ({'google': {'plain': 'localplain:MacBackup/plain', 'private': 'localcrypt:'}}, 25)
         with patch('subprocess.Popen', side_effect=start), \
              patch('os.path.ismount', side_effect=lambda _path: mounted), \
-             patch.dict(M['mount_operation'].__globals__, {'load_targets': lambda *_args: targets}):
-            self.assertEqual(M['mount_operation'](args, self.config, self.home), 0)
+             patch.dict(vars(mount), {'load_targets': lambda *_args: targets}):
+            self.assertEqual(mount.mount_operation(args, self.config, self.home), 0)
         process.terminate.assert_not_called()
         self.assertFalse((self.home / 'Desktop/google-plain').exists())
 
@@ -251,8 +251,8 @@ class MountTests(unittest.TestCase):
         targets = ({'google': {'plain': 'localplain:MacBackup/plain', 'private': 'localcrypt:'}}, 25)
         with patch('subprocess.Popen', side_effect=start), \
              patch('os.path.ismount', return_value=False), \
-             patch.dict(M['mount_operation'].__globals__, {'load_targets': lambda *_args: targets}):
-            self.assertEqual(M['mount_operation'](args, self.config, self.home), 0)
+             patch.dict(vars(mount), {'load_targets': lambda *_args: targets}):
+            self.assertEqual(mount.mount_operation(args, self.config, self.home), 0)
         self.assertFalse((self.home / 'Desktop/google-plain').exists())
 
     def test_unexpected_mount_exit_remains_an_error(self):
@@ -271,9 +271,9 @@ class MountTests(unittest.TestCase):
         targets = ({'google': {'plain': 'localplain:MacBackup/plain', 'private': 'localcrypt:'}}, 25)
         with patch('subprocess.Popen', side_effect=start), \
              patch('os.path.ismount', side_effect=lambda _path: mounted), \
-             patch.dict(M['mount_operation'].__globals__, {'load_targets': lambda *_args: targets}):
-            with self.assertRaisesRegex(M['TransportError'], 'code 1'):
-                M['mount_operation'](args, self.config, self.home)
+             patch.dict(vars(mount), {'load_targets': lambda *_args: targets}):
+            with self.assertRaisesRegex(transport.TransportError, 'code 1'):
+                mount.mount_operation(args, self.config, self.home)
         self.assertFalse((self.home / 'Desktop/google-plain').exists())
 
     def test_mount_all_combines_plain_and_private_in_one_protected_volume(self):
@@ -303,13 +303,13 @@ class MountTests(unittest.TestCase):
              patch('subprocess.Popen', side_effect=start), \
              patch('os.path.ismount', side_effect=lambda _path: mounted), \
              patch('time.sleep', side_effect=KeyboardInterrupt), \
-             patch.dict(M['mount_operation'].__globals__,
+             patch.dict(vars(mount),
                         {'load_targets': lambda *_args: targets,
                          'mount_current_conflicts': lambda *_args: None}):
-            self.assertEqual(M['mount_operation'](args, self.config, self.home), 0)
+            self.assertEqual(mount.mount_operation(args, self.config, self.home), 0)
         point = self.home / 'Desktop/google'
         self.assertFalse(point.exists())
-        self.assertEqual(M['Policy'](self.config, self.home).decide(point / 'private/current/file').action,
+        self.assertEqual(policy.Policy(self.config, self.home).decide(point / 'private/current/file').action,
                          'skip')
 
     def test_desktop_mounts_are_never_selected_for_backup(self):
@@ -319,12 +319,12 @@ class MountTests(unittest.TestCase):
             (point / 'current/file.txt').write_text('cloud file')
         (self.config / 'plain-paths.txt').write_text(
             str(self.home / 'Desktop') + '/\n' + ''.join(str(point) + '/\n' for point in points))
-        policy = M['Policy'](self.config, self.home)
-        scan = M['scan_policy'](policy)
-        self.assertFalse(scan.errors, scan.errors)
+        selection = policy.Policy(self.config, self.home)
+        result = scan.scan_policy(selection)
+        self.assertFalse(result.errors, result.errors)
         for point in points:
-            self.assertNotIn(str(point / 'current/file.txt'), [entry.path for entry in scan.entries])
-            self.assertEqual(policy.decide(point / 'current/file.txt').action, 'skip')
+            self.assertNotIn(str(point / 'current/file.txt'), [entry.path for entry in result.entries])
+            self.assertEqual(selection.decide(point / 'current/file.txt').action, 'skip')
 
     @unittest.skipUnless(shutil.which('rclone'), 'rclone is needed for inventory checks')
     def test_merged_mount_refuses_same_current_file_in_plain_and_private(self):
@@ -338,10 +338,10 @@ class MountTests(unittest.TestCase):
         (point / 'keep.txt').write_text('unrelated')
         args = argparse.Namespace(target='google', area='all', mountpoint=None)
         targets = ({'google': roots}, 25)
-        with patch.dict(M['mount_operation'].__globals__,
+        with patch.dict(vars(mount),
                         {'load_targets': lambda *_args: targets}):
-            with self.assertRaisesRegex(M['ConfigError'], 'Users/test/project/shared.txt'):
-                M['mount_operation'](args, self.config, self.home)
+            with self.assertRaisesRegex(policy.ConfigError, 'Users/test/project/shared.txt'):
+                mount.mount_operation(args, self.config, self.home)
         self.assertEqual((point / 'keep.txt').read_text(), 'unrelated')
 
     @unittest.skipUnless(shutil.which('rclone'), 'rclone is needed for inventory checks')
@@ -352,8 +352,8 @@ class MountTests(unittest.TestCase):
         (private / 'item').mkdir(parents=True)
         (plain / 'item').write_text('file')
         (private / 'item/child').write_text('child')
-        with self.assertRaisesRegex(M['ConfigError'], 'Users/test/item'):
-            M['mount_current_conflicts']({
+        with self.assertRaisesRegex(policy.ConfigError, 'Users/test/item'):
+            inventory.mount_current_conflicts({
                 'plain': str(self.base / 'plain'),
                 'private': str(self.base / 'private'),
             })
@@ -367,28 +367,25 @@ class MountTests(unittest.TestCase):
             'private': [],
         }
 
-        def inventory(_root, label, *_args, **_kwargs):
+        def fake_inventory(_root, label, *_args, **_kwargs):
             return entries[label.rsplit('/', 1)[-1]]
 
-        with patch.dict(M['mount_current_conflicts'].__globals__,
-                        {'mount_inventory': inventory}):
-            with self.assertRaisesRegex(M['TransportError'], 'duplicat'):
-                M['mount_current_conflicts']({'plain': 'plain:', 'private': 'private:'}, 'google')
+        with patch.object(inventory, 'mount_inventory', fake_inventory):
+            with self.assertRaisesRegex(transport.TransportError, 'duplicat'):
+                inventory.mount_current_conflicts({'plain': 'plain:', 'private': 'private:'}, 'google')
 
     def test_merged_mount_refuses_missing_object_type(self):
-        def inventory(_root, label, *_args, **_kwargs):
+        def fake_inventory(_root, label, *_args, **_kwargs):
             return [{'Path': 'Users/test/item'}] if label.endswith('/plain') else []
 
-        with patch.dict(M['mount_current_conflicts'].__globals__,
-                        {'mount_inventory': inventory}):
-            with self.assertRaisesRegex(M['TransportError'], 'type'):
-                M['mount_current_conflicts']({'plain': 'plain:', 'private': 'private:'}, 'google')
+        with patch.object(inventory, 'mount_inventory', fake_inventory):
+            with self.assertRaisesRegex(transport.TransportError, 'type'):
+                inventory.mount_current_conflicts({'plain': 'plain:', 'private': 'private:'}, 'google')
 
     def test_merged_mount_refuses_control_character_in_current_path(self):
-        def inventory(_root, label, *_args, **_kwargs):
+        def fake_inventory(_root, label, *_args, **_kwargs):
             return [{'Path': 'Users/test/bad\nname', 'IsDir': False}] if label.endswith('/plain') else []
 
-        with patch.dict(M['mount_current_conflicts'].__globals__,
-                        {'mount_inventory': inventory}):
-            with self.assertRaisesRegex(M['TransportError'], 'invalid path'):
-                M['mount_current_conflicts']({'plain': 'plain:', 'private': 'private:'}, 'google')
+        with patch.object(inventory, 'mount_inventory', fake_inventory):
+            with self.assertRaisesRegex(transport.TransportError, 'invalid path'):
+                inventory.mount_current_conflicts({'plain': 'plain:', 'private': 'private:'}, 'google')

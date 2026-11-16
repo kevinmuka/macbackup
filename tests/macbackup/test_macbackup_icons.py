@@ -10,23 +10,23 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from . import test_macbackup_transport as transport
+from lib.macbackup import backup, icons, policy
 
-M = transport.M
+from . import test_macbackup_transport as transport_tests
 
 
 @unittest.skipUnless(sys.platform == 'darwin', 'native macOS metadata required')
 class IconTests(unittest.TestCase):
-    setUp = transport.TransportTests.setUp
-    settings = transport.TransportTests.settings
-    rules = transport.TransportTests.rules
-    cli = transport.TransportTests.cli
-    run_backup = transport.TransportTests.run_backup
-    current = transport.TransportTests.current
-    remote_path = transport.TransportTests.remote_path
+    setUp = transport_tests.TransportTests.setUp
+    settings = transport_tests.TransportTests.settings
+    rules = transport_tests.TransportTests.rules
+    cli = transport_tests.TransportTests.cli
+    run_backup = transport_tests.TransportTests.run_backup
+    current = transport_tests.TransportTests.current
+    remote_path = transport_tests.TransportTests.remote_path
 
     def attr(self, path, name, value=None):
-        api = M['MacXattrs']()
+        api = icons.MacXattrs()
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
         try:
             if value is not None:
@@ -37,7 +37,7 @@ class IconTests(unittest.TestCase):
 
     def icon(self, folder=None):
         folder = folder or self.source
-        icon = folder / M['FINDER_ICON']
+        icon = folder / icons.FINDER_ICON
         icon.write_bytes(b'synthetic icon data')
         self.attr(icon, 'com.apple.ResourceFork', b'synthetic icon resource fork v1')
         finder = bytearray(32)
@@ -55,7 +55,7 @@ class IconTests(unittest.TestCase):
         destination.mkdir()
         result = self.cli('restore-icon', '--file', str(self.icon_file()), '--folder', str(destination), '--json')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        restored = destination / M['FINDER_ICON']
+        restored = destination / icons.FINDER_ICON
         self.assertEqual(restored.read_bytes(), icon.read_bytes())
         self.assertEqual(self.attr(restored, 'com.apple.ResourceFork'), self.attr(icon, 'com.apple.ResourceFork'))
         self.assertEqual(self.attr(destination, 'com.apple.FinderInfo'), self.attr(self.source, 'com.apple.FinderInfo'))
@@ -140,8 +140,8 @@ class IconTests(unittest.TestCase):
                        env=self.environment, capture_output=True, check=True)
         destination = self.base / 'recovered-private'
         destination.mkdir()
-        M['restore_icon'](recovered, destination, False)
-        self.assertEqual(self.attr(destination / M['FINDER_ICON'], 'com.apple.ResourceFork'), b'synthetic icon resource fork v1')
+        icons.restore_icon(recovered, destination, False)
+        self.assertEqual(self.attr(destination / icons.FINDER_ICON, 'com.apple.ResourceFork'), b'synthetic icon resource fork v1')
         self.run_backup()
         listing = subprocess.run(['rclone', 'lsf', 'localcrypt:macos-icons/history', '--recursive', '--files-only'],
                                  env=self.environment, capture_output=True, text=True)
@@ -152,17 +152,17 @@ class IconTests(unittest.TestCase):
         self.run_backup()
         destination = self.base / 'restore'
         destination.mkdir()
-        target = destination / M['FINDER_ICON']
+        target = destination / icons.FINDER_ICON
         target.write_bytes(b'previous icon')
         other = destination / 'document.txt'
         other.write_text('must remain unchanged')
         finder = bytearray(32)
         finder[8:10] = (0x4000).to_bytes(2, 'big')
         self.attr(destination, 'com.apple.FinderInfo', bytes(finder))
-        with self.assertRaises(M['ConfigError']):
-            M['restore_icon'](self.icon_file(), destination, False)
+        with self.assertRaises(policy.ConfigError):
+            icons.restore_icon(self.icon_file(), destination, False)
         self.assertEqual(target.read_bytes(), b'previous icon')
-        M['restore_icon'](self.icon_file(), destination, True)
+        icons.restore_icon(self.icon_file(), destination, True)
         flags = int.from_bytes(self.attr(destination, 'com.apple.FinderInfo')[8:10], 'big')
         self.assertEqual(flags, 0x4400)
         self.assertEqual(other.read_text(), 'must remain unchanged')
@@ -180,7 +180,7 @@ class IconTests(unittest.TestCase):
         self.assertTrue(self.icon_file().exists())
 
     def test_icon_symlink_is_not_followed(self):
-        (self.source / M['FINDER_ICON']).symlink_to(self.secret)
+        (self.source / icons.FINDER_ICON).symlink_to(self.secret)
         result = self.cli('check', '--json')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('regular file', result.stdout)
@@ -189,18 +189,19 @@ class IconTests(unittest.TestCase):
         file = self.base / 'bad.json'
         file.write_text(json.dumps({'schema_version': 1, 'kind': 'macos-finder-icon', 'data_base64': 'AA==',
                                     'file_xattrs': ['com.apple.ResourceFork', 'com.apple.FinderInfo']}))
-        with self.assertRaises(M['ConfigError']):
-            M['restore_icon'](file, self.source, False)
-        self.assertFalse((self.source / M['FINDER_ICON']).exists())
+        with self.assertRaises(policy.ConfigError):
+            icons.restore_icon(file, self.source, False)
+        self.assertFalse((self.source / icons.FINDER_ICON).exists())
 
     def test_icon_capture_failure_records_partial_run(self):
         self.icon()
-        policy = M['Policy'](self.config, self.home)
+        selection = policy.Policy(self.config, self.home)
         args = argparse.Namespace(command='run', target='google', json=True)
         def fail(entry):
-            raise M['ConfigError']('synthetic icon capture failure')
-        with patch.dict(os.environ, self.environment, clear=True), patch.dict(M['perform_sync'].__globals__, {'icon_snapshot': fail}), contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(M['transport_operation'](args, policy), 1)
+            raise policy.ConfigError('synthetic icon capture failure')
+        with patch.dict(os.environ, self.environment, clear=True), \
+                patch.object(backup, 'icon_snapshot', fail), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(backup.transport_operation(args, selection), 1)
         status = json.loads((self.home / '.local/state/macbackup/last-run.json').read_text())
         self.assertFalse(status['ok'])
         self.assertTrue(next(r for r in status['results'] if r['area'] == 'plain' and r['kind'] == 'files')['ok'])

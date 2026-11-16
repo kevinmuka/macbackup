@@ -1,6 +1,6 @@
 # macbackup: manuale d'uso
 
-**Versione di macbackup documentata: `0.15.0`.** Verifica la versione installata con `macbackup --version`.
+**Versione di macbackup documentata: `0.16.0`.** Verifica la versione installata con `macbackup --version`.
 
 Questa è la traduzione italiana del [manuale principale in inglese](README.md). In caso di differenze, fa fede la versione inglese, da aggiornare per prima quando cambia il programma.
 
@@ -10,7 +10,7 @@ Questo manuale descrive il comportamento del programma e usa **esempi**, non la 
 
 ## 1. Installazione e primo controllo
 
-Servono macOS, Python 3.11 o successivo e rclone installati nel `PATH`; lo script Python non richiede pacchetti esterni. Per usare `use_gitignore = true` serve anche Git. Lo script versionato si trova in `home/.config/scripts/macbackup` del repository dotfiles. Se i dotfiles collegano quella directory a `~/.config/scripts`, il comando è `~/.config/scripts/macbackup`; deve essere nel `PATH` per usare `macbackup` senza percorso. La configurazione operativa predefinita è `~/.config/macbackup/` e lo stato è in `~/.local/state/macbackup/`. Verificare la posizione della configurazione rclone con `rclone config file`.
+Servono macOS, Python 3.11 o successivo e rclone installati nel `PATH`; il codice Python non richiede pacchetti esterni. Per usare `use_gitignore = true` serve anche Git. Il launcher si trova in `home/.config/scripts/macbackup` e carica il pacchetto Python da `lib/macbackup/` nella stessa copia del repository. Dopo aver installato i dotfiles con `dot.sh`, esegui `~/.config/scripts/macbackup` oppure aggiungi `~/.config/scripts` al `PATH` per usare `macbackup`. Il launcher segue il collegamento fino al repository, che deve restare disponibile. La configurazione operativa predefinita è `~/.config/macbackup/` e lo stato è in `~/.local/state/macbackup/`. Verificare la posizione della configurazione rclone con `rclone config file`.
 
 ```sh
 macbackup --version
@@ -31,13 +31,14 @@ export MACBACKUP_LANG=it                    # anche i comandi successivi
 source ~/.zsh/integrations/macbackup.zsh    # aggiorna l'autocompletamento nella shell aperta
 ```
 
-Per tornare all'inglese, eseguire `unset MACBACKUP_LANG` e ricaricare l'integrazione Zsh con lo stesso comando `source`. `MACBACKUP_LANG=en` seleziona esplicitamente l'inglese. Lo script principale usa l'inglese come lingua sorgente, anche per aiuto, errori, avanzamento e commenti creati da `init`. Le formulazioni italiane già presenti sono conservate nel modulo opzionale `home/.config/scripts/macbackup_locale_it.py`, caricato solo con `MACBACKUP_LANG=it`: durante l'installazione va tenuto accanto allo script. La scelta non cambia i comandi, le flag, i nomi dei campi JSON, i percorsi o le regole di backup. Le stringhe esplicative dei nuovi resoconti seguono la lingua attiva; `status` mostra i resoconti già salvati nella lingua originale, senza modificarli. La lingua dell'autocompletamento viene scelta quando si carica l'integrazione Zsh, quindi cambiare la variabile in una shell già aperta richiede il nuovo `source`.
+Per tornare all'inglese, eseguire `unset MACBACKUP_LANG` e ricaricare l'integrazione Zsh con lo stesso comando `source`. `MACBACKUP_LANG=en` seleziona esplicitamente l'inglese. I moduli interni usano l'inglese come lingua sorgente, anche per aiuto, errori, avanzamento e commenti creati da `init`. Le formulazioni italiane già presenti sono conservate nel catalogo opzionale `lib/macbackup/locales/it.py`, caricato solo con `MACBACKUP_LANG=it`. La scelta non cambia i comandi, le flag, i nomi dei campi JSON, i percorsi o le regole di backup. Le stringhe esplicative dei nuovi resoconti seguono la lingua attiva; `status` mostra i resoconti già salvati nella lingua originale, senza modificarli. La lingua dell'autocompletamento viene scelta quando si carica l'integrazione Zsh, quindi cambiare la variabile in una shell già aperta richiede il nuovo `source`.
 
 ## 2. Posizione sul Mac e rapporto con Git
 
 | Elemento | Percorso tipico |
 |---|---|
 | Script versionato | `<repo-dotfiles>/home/.config/scripts/macbackup` |
+| Pacchetto Python interno e catalogo delle lingue | `<repo-dotfiles>/lib/macbackup/` |
 | Comando tramite symlink dei dotfiles | `~/.config/scripts/macbackup` |
 | Elenchi e impostazioni | `~/.config/macbackup/` |
 | Stato e piani `forget` | `~/.local/state/macbackup/` |

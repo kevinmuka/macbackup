@@ -3,36 +3,36 @@
 import json
 import os
 from pathlib import Path
-import runpy
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
+from lib.macbackup import i18n
+
 
 SCRIPT = Path(__file__).resolve().parents[2] / 'home/.config/scripts/macbackup'
-M = runpy.run_path(str(SCRIPT))
 
 
 class LanguageTests(unittest.TestCase):
     def test_english_is_default_and_italian_is_explicit(self):
         with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(M['localized']('Local check complete.'),
+            self.assertEqual(i18n.localized('Local check complete.'),
                              'Local check complete.')
         with patch.dict(os.environ, {'MACBACKUP_LANG': 'it'}):
-            self.assertEqual(M['localized']('Local check complete.'),
+            self.assertEqual(i18n.localized('Local check complete.'),
                              'Controllo locale completato.')
 
     def test_path_words_are_not_translated(self):
         line = 'WARNING: /Users/example/Verifica file/Avvio lavoro: symlink; target not traversed.'
         with patch.dict(os.environ, {'MACBACKUP_LANG': 'it'}):
-            result = M['localized'](line)
+            result = i18n.localized(line)
         self.assertIn('/Users/example/Verifica file/Avvio lavoro', result)
         self.assertIn('AVVISO:', result)
         self.assertIn('collegamento; destinazione non attraversata.', result)
         with patch.dict(os.environ, {'MACBACKUP_LANG': 'it'}):
-            preview = M['localized']('PLAIN /Users/example/Verifica file [file] — Plain inclusion.')
+            preview = i18n.localized('PLAIN /Users/example/Verifica file [file] — Plain inclusion.')
         self.assertIn('/Users/example/Verifica file', preview)
         self.assertIn('Inclusione normale.', preview)
 
@@ -40,7 +40,7 @@ class LanguageTests(unittest.TestCase):
         report = {'reason': 'Plain inclusion.', 'path': '/Users/example/Verifica file',
                   'archive_deleted': 2, 'note': 'Results separated by target and area.'}
         with patch.dict(os.environ, {'MACBACKUP_LANG': 'it'}):
-            result = M['localized_json'](report)
+            result = i18n.localized_json(report)
         self.assertEqual(set(result), set(report))
         self.assertEqual(result['path'], report['path'])
         self.assertEqual(result['archive_deleted'], 2)
@@ -53,9 +53,9 @@ class LanguageTests(unittest.TestCase):
                   'other_source': 'exclude-paths.txt', 'other_line': 2,
                   'other_path': '/Users/example/excluded'}
         with patch.dict(os.environ, {'MACBACKUP_LANG': 'en'}):
-            english = M['message'](template, **values)
+            english = i18n.message(template, **values)
         with patch.dict(os.environ, {'MACBACKUP_LANG': 'it'}):
-            italian = M['message'](template, **values)
+            italian = i18n.message(template, **values)
         self.assertIn('/Users/example/suspended by project', english)
         self.assertIn('/Users/example/suspended by project', italian)
         self.assertIn('suspended by exclude-paths.txt:2:', english)
@@ -77,21 +77,21 @@ class LanguageTests(unittest.TestCase):
 
     def test_dynamic_messages_keep_existing_italian_wording(self):
         with patch.dict(os.environ, {'MACBACKUP_LANG': 'it'}):
-            self.assertEqual(M['localized']('Mount google/all failed: no response from rclone.'),
+            self.assertEqual(i18n.localized('Mount google/all failed: no response from rclone.'),
                              'Montaggio google/all fallito: nessuna risposta da rclone.')
-            self.assertEqual(M['localized']('Archiving due to policy google/plain'),
+            self.assertEqual(i18n.localized('Archiving due to policy google/plain'),
                              'Archiviazione policy google/plain')
-            self.assertEqual(M['localized']('Could not read metadata Icon'),
+            self.assertEqual(i18n.localized('Could not read metadata Icon'),
                              'Impossibile leggere il metadato Icon')
-            self.assertEqual(M['localized']('Inventory google/plain: unexpected format.'),
+            self.assertEqual(i18n.localized('Inventory google/plain: unexpected format.'),
                              'Inventario google/plain: formato inatteso.')
-            self.assertEqual(M['localized']('rclone exited with code 1: see messages above.'),
+            self.assertEqual(i18n.localized('rclone exited with code 1: see messages above.'),
                              'rclone è terminato con codice 1: vedere i messaggi sopra.')
-            self.assertEqual(M['localized']('google/plain: 101 archives across files and icons '
+            self.assertEqual(i18n.localized('google/plain: 101 archives across files and icons '
                                             'exceed max_delete=100; no transfers started.'),
                              'google/plain: 101 archiviazioni tra file e icone '
                              'superano max_delete=100; nessun trasferimento avviato.')
-            self.assertEqual(M['localized']('explicit-only-patterns.txt:1 (.git/) and '
+            self.assertEqual(i18n.localized('explicit-only-patterns.txt:1 (.git/) and '
                                             'settings.toml:[policy].private_directory_names '
                                             '(.git): redundant rules.'),
                              'explicit-only-patterns.txt:1 (.git/) e '

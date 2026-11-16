@@ -1,6 +1,6 @@
 # macbackup: user manual
 
-**Documented macbackup version: `0.15.0`.** Check the installed version with `macbackup --version`.
+**Documented macbackup version: `0.16.0`.** Check the installed version with `macbackup --version`.
 
 `macbackup` selects files and directories on a Mac, copies them through rclone, and separates readable files (`plain`) from files encrypted with rclone crypt (`private`). The remote layout mirrors original paths and keeps previous copies in `history`. It is neither a bootable Mac backup nor a consistent snapshot of running applications.
 
@@ -8,7 +8,7 @@ This is the **primary, current manual**. It uses examples rather than one comput
 
 ## 1. Installation and first check
 
-You need macOS, Python 3.11 or later, and rclone in `PATH`. The Python script has no external package dependencies. `use_gitignore = true` also requires Git. The versioned script is at `home/.config/scripts/macbackup` in the dotfiles repository. If your dotfiles link that directory to `~/.config/scripts`, the executable is `~/.config/scripts/macbackup`; put it in `PATH` to invoke `macbackup` by name. The default operating configuration is `~/.config/macbackup/`; state is stored in `~/.local/state/macbackup/`. Run `rclone config file` to locate rclone's configuration.
+You need macOS, Python 3.11 or later, and rclone in `PATH`. The Python code has no external package dependencies. `use_gitignore = true` also requires Git. The launcher is `home/.config/scripts/macbackup` and loads its Python package from `lib/macbackup/` in the same checkout. With the dotfiles installed through `dot.sh`, run `~/.config/scripts/macbackup` or add `~/.config/scripts` to `PATH` and run `macbackup`. The launcher follows the symlink back to the checkout, so keep the checkout available. The default operating configuration is `~/.config/macbackup/`; state is stored in `~/.local/state/macbackup/`. Run `rclone config file` to locate rclone's configuration.
 
 ```sh
 macbackup --version
@@ -29,13 +29,14 @@ export MACBACKUP_LANG=it                    # subsequent commands too
 source ~/.zsh/integrations/macbackup.zsh    # reload completion in this shell
 ```
 
-Use `unset MACBACKUP_LANG` and reload the integration to return to English; `MACBACKUP_LANG=en` explicitly selects English. English is the source language in the main script, including help, errors, progress labels, and generated `init` comments. Established Italian wording is kept in the optional sibling catalog `home/.config/scripts/macbackup_locale_it.py`, loaded only for `MACBACKUP_LANG=it`. Keep that file beside the executable when installing it. This setting does not change commands, flags, JSON field names, paths, or backup rules. Explanatory strings in new reports use the active language. `status` displays previously saved reports in their original language without rewriting them. Completion chooses its language when the Zsh integration is loaded, so changing the variable in an open shell requires sourcing it again.
+Use `unset MACBACKUP_LANG` and reload the integration to return to English; `MACBACKUP_LANG=en` explicitly selects English. English is the source language throughout the internal modules, including help, errors, progress labels, and generated `init` comments. Established Italian wording is kept in the optional catalog `lib/macbackup/locales/it.py`, loaded only for `MACBACKUP_LANG=it`. This setting does not change commands, flags, JSON field names, paths, or backup rules. Explanatory strings in new reports use the active language. `status` displays previously saved reports in their original language without rewriting them. Completion chooses its language when the Zsh integration is loaded, so changing the variable in an open shell requires sourcing it again.
 
 ## 2. Location on the Mac and relationship with Git
 
 | Item | Typical location |
 |---|---|
 | Versioned script | `<dotfiles-repo>/home/.config/scripts/macbackup` |
+| Internal Python package and locale catalog | `<dotfiles-repo>/lib/macbackup/` |
 | Command through dotfile symlinks | `~/.config/scripts/macbackup` |
 | Lists and settings | `~/.config/macbackup/` |
 | State and `forget` plans | `~/.local/state/macbackup/` |

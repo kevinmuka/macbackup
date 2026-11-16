@@ -4,9 +4,9 @@ import errno
 import fcntl
 import os
 from pathlib import Path
+
 import pty
 import re
-import runpy
 import select
 import shlex
 import shutil
@@ -17,6 +17,8 @@ import tempfile
 import termios
 import time
 import unittest
+
+from lib.macbackup import cli
 
 
 REPO = Path(__file__).resolve().parents[2]
@@ -141,8 +143,7 @@ class MacbackupCompletionTests(unittest.TestCase):
                 self.assertEqual(self.session.complete("macbackup " + prefix).strip(), "macbackup " + command)
 
     def test_every_cli_option_has_a_completion_description(self):
-        script = REPO / 'home/.config/scripts/macbackup'
-        parser = runpy.run_path(str(script))['make_parser']()
+        parser = cli.make_parser()
         source = COMPLETION.read_text()
         subparsers = next(action for action in parser._actions
                           if hasattr(action, 'choices') and isinstance(action.choices, dict)

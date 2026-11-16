@@ -6,6 +6,14 @@ When a rule changes, update the manual first if the user contract changes. Then 
 
 ---
 
+## 2026-11-16 — Internal Python modules (0.16.0)
+
+- Kept `home/.config/scripts/macbackup` as the executable entry point and moved its implementation into `lib/macbackup/`, outside the directory added to `PATH`. Policy, scanning, rclone transport, inventory, backup, mount, forget, versions, restore, verification, UI, and CLI parsing now have separate modules.
+- Moved the existing optional Italian catalog to `lib/macbackup/locales/it.py`. `MACBACKUP_LANG=it` still loads it on demand; English remains the source language. JSON keys, command names, flags, path rules, and remote layout are unchanged.
+- The launcher follows the installed symlink back to the checkout and loads its internal package from there. The Python modules stay outside the shell's command search path and the directories that `dot.sh` links into the home directory.
+- Kept selection rules in the policy module and moved layout reporting into the scan module, so policy does not import the scanner. Tests import the modules they exercise directly.
+- Passed all 225 tests with local fixtures, including local and encrypted rclone remotes. Verified that help for the main command and all subcommands matches the previous version in English and Italian.
+
 ## 2026-11-13 — English source and optional Italian catalog (0.15.0)
 
 - Moved the established Italian interface wording out of the main script into the optional sibling `macbackup_locale_it.py`. The main script now defines messages, help, progress labels, errors, and `init` templates in English; `MACBACKUP_LANG=it` selects Italian. The existing English and Italian Zsh completions remain separate.

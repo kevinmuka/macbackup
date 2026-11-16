@@ -3,7 +3,6 @@
 import json
 import os
 from pathlib import Path
-import runpy
 import shlex
 import shutil
 import subprocess
@@ -12,14 +11,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from lib.macbackup import policy, scan
+
 
 SCRIPT = Path(__file__).resolve().parents[2] / "home/.config/scripts/macbackup"
-MODULE = runpy.run_path(str(SCRIPT))
-Policy = MODULE["Policy"]
-ConfigError = MODULE["ConfigError"]
-scan_policy = MODULE["scan_policy"]
-split_layout = MODULE["split_layout"]
-init_config = MODULE["init_config"]
 
 
 class LocalSelectorTests(unittest.TestCase):
@@ -30,7 +25,7 @@ class LocalSelectorTests(unittest.TestCase):
         self.home = self.base / "home"
         self.home.mkdir()
         self.config = self.home / ".config/macbackup"
-        init_config(self.config, self.home)
+        policy.init_config(self.config, self.home)
         self.project = self.home / "Desktop/project"
         self.project.mkdir(parents=True)
         self.normal = self.write(self.project / "main.txt")
@@ -46,7 +41,7 @@ class LocalSelectorTests(unittest.TestCase):
 
     def test_init_protects_env_files_and_directories_separately(self):
         fresh = self.home / '.config/fresh-macbackup'
-        init_config(fresh, self.home)
+        policy.init_config(fresh, self.home)
         patterns = (fresh / 'explicit-only-patterns.txt').read_text().splitlines()
         self.assertTrue({'.env', '.env.*', '.env/', '.env.*/'}.issubset(patterns))
 
@@ -61,10 +56,10 @@ class LocalSelectorTests(unittest.TestCase):
             (self.config / filename).write_text("\n".join(map(str, values)) + "\n")
 
     def policy(self):
-        return Policy(self.config, self.home)
+        return policy.Policy(self.config, self.home)
 
     def scan(self):
-        return scan_policy(self.policy())
+        return scan.scan_policy(self.policy())
 
     def action(self, path):
         return self.policy().decide(path).action
@@ -120,7 +115,7 @@ class LocalSelectorTests(unittest.TestCase):
 
     def test_identical_plain_private_entries_are_rejected(self):
         self.set_rules(plain=[self.project, self.env], private=[self.env])
-        with self.assertRaisesRegex(ConfigError, 'duplicate path'):
+        with self.assertRaisesRegex(policy.ConfigError, 'duplicate path'):
             self.policy()
 
     def test_exact_plain_entry_cannot_downgrade_private_parent(self):
@@ -243,7 +238,7 @@ class LocalSelectorTests(unittest.TestCase):
             with self.subTest(value=value):
                 settings.write_text(original.replace('ignored_file_names = [".DS_Store"]',
                                                      'ignored_file_names = [' + value + ']'))
-                with self.assertRaises(ConfigError):
+                with self.assertRaises(policy.ConfigError):
                     self.policy()
 
     @unittest.skipUnless(shutil.which('git'), 'Git is needed for .gitignore matching')
@@ -267,7 +262,7 @@ class LocalSelectorTests(unittest.TestCase):
         self.assertEqual(policy.decide(generated.parent, directory=True).action, 'skip')
         self.assertEqual(policy.decide(exact_plain).action, 'plain')
         self.assertEqual(policy.decide(exact_private).action, 'private')
-        entries = {entry.path: entry for entry in scan_policy(policy).entries}
+        entries = {entry.path: entry for entry in scan.scan_policy(policy).entries}
         self.assertEqual(entries[str(generated.parent)].kind, 'excluded-subtree')
         self.assertNotIn(str(generated), entries)
         self.assertEqual(entries[str(exact_plain)].decision.action, 'plain')
@@ -278,7 +273,7 @@ class LocalSelectorTests(unittest.TestCase):
         settings = self.config / 'settings.toml'
         settings.write_text(settings.read_text().replace(
             'use_gitignore = false', 'use_gitignore = "yes"'))
-        with self.assertRaises(ConfigError):
+        with self.assertRaises(policy.ConfigError):
             self.policy()
 
     def test_layout_shows_private_git_boundary_without_listing_env(self):
@@ -288,7 +283,7 @@ class LocalSelectorTests(unittest.TestCase):
         settings.write_text(settings.read_text().replace(
             'private_directory_names = []', 'private_directory_names = [".git"]'))
         self.set_rules(plain=[self.project], patterns=('.env', '.env.*', '.git'))
-        layout = split_layout(self.policy(), self.project)
+        layout = scan.split_layout(self.policy(), self.project)
         self.assertTrue(layout['ok'])
         self.assertEqual(layout['private_items'], 1)
         self.assertEqual(layout['private_subtrees'][0]['path'], str(self.project / '.git'))
@@ -298,8 +293,8 @@ class LocalSelectorTests(unittest.TestCase):
 
     def test_layout_refuses_private_root(self):
         self.set_rules(private=[self.project])
-        with self.assertRaises(ConfigError):
-            split_layout(self.policy(), self.project)
+        with self.assertRaises(policy.ConfigError):
+            scan.split_layout(self.policy(), self.project)
 
     def test_layout_without_path_uses_current_directory(self):
         self.write(self.project / '.git/objects/ab/cdef')
@@ -323,7 +318,7 @@ class LocalSelectorTests(unittest.TestCase):
             with self.subTest(value=value):
                 settings.write_text(original.replace('private_directory_names = []',
                                                      'private_directory_names = [' + value + ']'))
-                with self.assertRaises(ConfigError):
+                with self.assertRaises(policy.ConfigError):
                     self.policy()
 
     def test_exact_directory_inclusion_overrides_its_protected_name(self):
@@ -343,14 +338,14 @@ class LocalSelectorTests(unittest.TestCase):
 
     def test_missing_pattern_file_fails_closed(self):
         (self.config / "explicit-only-patterns.txt").unlink()
-        with self.assertRaises(ConfigError):
+        with self.assertRaises(policy.ConfigError):
             self.policy()
 
     def test_invalid_patterns_are_rejected(self):
         for pattern in ("a/b", "**", "*.?", "[ab]", "{a,b}", "+ .env", "- .env", "a\\b"):
             with self.subTest(pattern=pattern):
                 self.set_rules(patterns=[pattern])
-                with self.assertRaises(ConfigError):
+                with self.assertRaises(policy.ConfigError):
                     self.policy()
 
     def test_typed_patterns_distinguish_file_from_directory_with_same_name(self):
@@ -372,15 +367,15 @@ class LocalSelectorTests(unittest.TestCase):
     def test_declared_path_type_must_match_existing_object(self):
         self.set_rules(plain=[self.project])
         (self.config / 'plain-paths.txt').write_text(str(self.project) + '\n')
-        with self.assertRaisesRegex(ConfigError, 'directory with trailing /'):
+        with self.assertRaisesRegex(policy.ConfigError, 'directory with trailing /'):
             self.policy()
         (self.config / 'plain-paths.txt').write_text(str(self.normal) + '/\n')
-        with self.assertRaisesRegex(ConfigError, 'without trailing /'):
+        with self.assertRaisesRegex(policy.ConfigError, 'without trailing /'):
             self.policy()
         alias = self.project / 'directory-link'
         alias.symlink_to(self.project, target_is_directory=True)
         (self.config / 'plain-paths.txt').write_text(str(alias) + '/\n')
-        with self.assertRaisesRegex(ConfigError, 'without trailing /'):
+        with self.assertRaisesRegex(policy.ConfigError, 'without trailing /'):
             self.policy()
 
     def test_future_exclusion_type_is_checked_when_it_appears(self):
@@ -388,16 +383,16 @@ class LocalSelectorTests(unittest.TestCase):
         (self.config / 'exclude-paths.txt').write_text(str(future) + '/\n')
         self.assertFalse(self.scan().errors)
         future.write_text('synthetic file')
-        with self.assertRaisesRegex(ConfigError, 'without trailing /'):
+        with self.assertRaisesRegex(policy.ConfigError, 'without trailing /'):
             self.policy()
 
     def test_normalized_duplicate_paths_are_config_errors(self):
         (self.config / 'plain-paths.txt').write_text(
             str(self.project) + '/\n' + str(self.project / '.') + '/\n')
-        with self.assertRaisesRegex(ConfigError, 'duplicate path'):
+        with self.assertRaisesRegex(policy.ConfigError, 'duplicate path'):
             self.policy()
         self.set_rules(plain=[self.project], private=[self.project])
-        with self.assertRaisesRegex(ConfigError, 'plain-paths.txt:1 and private-paths.txt:1'):
+        with self.assertRaisesRegex(policy.ConfigError, 'plain-paths.txt:1 and private-paths.txt:1'):
             self.policy()
 
     def test_name_policy_case_only_duplicates_are_errors(self):
@@ -409,7 +404,7 @@ class LocalSelectorTests(unittest.TestCase):
                 settings.write_text(original.replace(
                     f'{field} = {"[]" if field == "private_directory_names" else "[\".DS_Store\"]"}',
                     f'{field} = {value}'))
-                with self.assertRaisesRegex(ConfigError, 'duplicate'):
+                with self.assertRaisesRegex(policy.ConfigError, 'duplicate'):
                     self.policy()
         settings.write_text(original)
 
@@ -419,27 +414,27 @@ class LocalSelectorTests(unittest.TestCase):
         settings.write_text(original.replace('private_directory_names = []',
                                              'private_directory_names = [".git"]'))
         self.set_rules(patterns=['.GIT/'])
-        with self.assertRaisesRegex(ConfigError, 'redundant rules'):
+        with self.assertRaisesRegex(policy.ConfigError, 'redundant rules'):
             self.policy()
         self.set_rules(patterns=['.g*/'])
-        with self.assertRaisesRegex(ConfigError, 'redundant rules'):
+        with self.assertRaisesRegex(policy.ConfigError, 'redundant rules'):
             self.policy()
         settings.write_text(original)
         self.set_rules(patterns=['.DS_*/'])
         self.assertFalse(self.scan().errors)
         self.set_rules(patterns=['.DS_*'])
-        with self.assertRaisesRegex(ConfigError, 'overlapping protections'):
+        with self.assertRaisesRegex(policy.ConfigError, 'overlapping protections'):
             self.policy()
         self.set_rules(patterns=['.d*'])
-        with self.assertRaisesRegex(ConfigError, 'overlapping protections'):
+        with self.assertRaisesRegex(policy.ConfigError, 'overlapping protections'):
             self.policy()
 
     def test_complete_pattern_containment_fails_and_partial_overlap_warns(self):
         self.set_rules(patterns=['node*/', 'node_modules/'])
-        with self.assertRaisesRegex(ConfigError, 'redundant patterns'):
+        with self.assertRaisesRegex(policy.ConfigError, 'redundant patterns'):
             self.policy()
         self.set_rules(patterns=['node*/', 'node*modules/'])
-        with self.assertRaisesRegex(ConfigError, 'redundant patterns'):
+        with self.assertRaisesRegex(policy.ConfigError, 'redundant patterns'):
             self.policy()
         self.set_rules(patterns=['node*/', '*modules/'])
         self.assertTrue(any('partially overlapping patterns' in warning
@@ -468,12 +463,12 @@ class LocalSelectorTests(unittest.TestCase):
         for value in ("relative", "~/Desktop", "$HOME/Desktop", "/a/../b", "/", "/a\tb"):
             with self.subTest(value=value):
                 self.set_rules(plain=[value])
-                with self.assertRaises(ConfigError):
+                with self.assertRaises(policy.ConfigError):
                     self.policy()
 
     def test_invalid_utf8_path_is_rejected_before_a_transfer_manifest(self):
-        with self.assertRaises(ConfigError):
-            MODULE["absolute_path"]("/invalid-\udcff-name")
+        with self.assertRaises(policy.ConfigError):
+            policy.absolute_path("/invalid-\udcff-name")
 
     def test_missing_selected_root_blocks_scan(self):
         self.set_rules(plain=[self.home / "missing"])
@@ -611,17 +606,17 @@ class LocalSelectorTests(unittest.TestCase):
 
     def test_init_never_overwrites_partial_or_existing_configuration(self):
         sentinel = (self.config / "plain-paths.txt").read_bytes()
-        with self.assertRaises(ConfigError):
-            init_config(self.config, self.home)
+        with self.assertRaises(policy.ConfigError):
+            policy.init_config(self.config, self.home)
         self.assertEqual((self.config / "plain-paths.txt").read_bytes(), sentinel)
 
     def test_init_creates_empty_selections_and_restrictive_permissions(self):
         path = self.home / "new-config"
-        init_config(path, self.home)
-        policy = Policy(path, self.home)
-        self.assertEqual(policy.roots, [])
+        policy.init_config(path, self.home)
+        selection = policy.Policy(path, self.home)
+        self.assertEqual(selection.roots, [])
         self.assertEqual(path.stat().st_mode & 0o777, 0o700)
-        for filename in MODULE["CONFIG_FILES"]:
+        for filename in policy.CONFIG_FILES:
             self.assertEqual((path / filename).stat().st_mode & 0o777, 0o600)
 
     def cli(self, *args, extra_env=None):

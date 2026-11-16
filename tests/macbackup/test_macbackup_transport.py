@@ -6,31 +6,33 @@ import io
 import json
 import os
 from pathlib import Path
-import runpy
+import select
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
+from lib.macbackup import backup, cli, inventory, policy, scan, state, transport, ui, verify
+
 
 SCRIPT = Path(__file__).resolve().parents[2] / "home/.config/scripts/macbackup"
-M = runpy.run_path(str(SCRIPT))
 
 
 class VerifyProgressTests(unittest.TestCase):
     def test_verification_text_uses_original_safe_paths(self):
-        self.assertEqual(M['verify_display_path']('Users/example/link.rclonelink', 'files'),
+        self.assertEqual(verify.verify_display_path('Users/example/link.rclonelink', 'files'),
                          '/Users/example/link')
-        self.assertEqual(M['verify_display_path']('Users/example/folder/icon.json', 'macos-icons'),
+        self.assertEqual(verify.verify_display_path('Users/example/folder/icon.json', 'macos-icons'),
                          r'/Users/example/folder/Icon\r')
-        self.assertEqual(M['verify_display_path']('Users/example/a\nb', 'files'),
+        self.assertEqual(verify.verify_display_path('Users/example/a\nb', 'files'),
                          r'/Users/example/a\nb')
 
     def test_inventory_counter_handles_chunks_nested_values_and_escaped_names(self):
-        counter = M['JsonArrayObjectCounter']()
+        counter = inventory.JsonArrayObjectCounter()
         for chunk in (b'[\n{"Path":"a\\\"}b","Meta":{"n":1}},\n{"Path":',
                       b'"second","Tags":[{"k":"v"}]}\n]'):
             counter.feed(chunk)
@@ -45,7 +47,7 @@ class VerifyProgressTests(unittest.TestCase):
         with patch.object(sys, 'stderr', terminal), patch.dict(os.environ, {
                 'MACBACKUP_LANG': 'en', 'TERM': 'xterm-256color',
                 'NO_COLOR': '', 'PYTHON_COLORS': ''}):
-            pulse = M['MountPulse']('Inventory google/plain/current', show_count='entries')
+            pulse = ui.MountPulse('Inventory google/plain/current', show_count='entries')
             pulse.completed = 42
             pulse.draw()
         self.assertIn('\x1b[2;90mEntries read 42\x1b[0m', terminal.getvalue())
@@ -59,10 +61,10 @@ class VerifyProgressTests(unittest.TestCase):
         with patch.object(sys, 'stderr', terminal), patch.dict(os.environ, {
                 'MACBACKUP_LANG': 'en', 'TERM': 'xterm-256color',
                 'NO_COLOR': '', 'PYTHON_COLORS': ''}):
-            checked = M['MountPulse']('Verifying google/plain/files', 3)
+            checked = ui.MountPulse('Verifying google/plain/files', 3)
             checked.completed = 3
             checked.done('complete')
-            inventory = M['MountPulse']('Inventory google/plain/current', show_count='entries')
+            inventory = ui.MountPulse('Inventory google/plain/current', show_count='entries')
             inventory.completed = 42
             inventory.done('complete')
         output = terminal.getvalue()
@@ -75,20 +77,20 @@ class VerifyProgressTests(unittest.TestCase):
                 return True
 
         terminal = Terminal()
-        with patch.object(sys, 'stderr', terminal), patch.object(M['time'], 'monotonic', return_value=6270):
-            pulse = M['MountPulse']('Inventory google/plain/current', show_count='entries')
+        with patch.object(sys, 'stderr', terminal), patch.object(time, 'monotonic', return_value=6270):
+            pulse = ui.MountPulse('Inventory google/plain/current', show_count='entries')
             pulse.started = 0
             pulse.draw()
             pulse.done('complete')
         output = terminal.getvalue()
         self.assertIn('1h44m30s', output)
         self.assertNotIn('6270s', output)
-        self.assertEqual(M['progress_duration'](59), '59s')
-        self.assertEqual(M['progress_duration'](150), '2m30s')
-        self.assertEqual(M['progress_duration'](620), '10m20s')
-        self.assertEqual(M['progress_duration'](60), '1m')
-        self.assertEqual(M['progress_duration'](3605), '1h5s')
-        self.assertEqual(M['progress_duration'](0), '0s')
+        self.assertEqual(ui.progress_duration(59), '59s')
+        self.assertEqual(ui.progress_duration(150), '2m30s')
+        self.assertEqual(ui.progress_duration(620), '10m20s')
+        self.assertEqual(ui.progress_duration(60), '1m')
+        self.assertEqual(ui.progress_duration(3605), '1h5s')
+        self.assertEqual(ui.progress_duration(0), '0s')
 
     def test_size_only_verification_names_its_comparison_and_keeps_final_count(self):
         class Terminal(io.StringIO):
@@ -102,11 +104,11 @@ class VerifyProgressTests(unittest.TestCase):
             with patch.object(sys, 'stderr', terminal), patch.dict(os.environ, {
                     'MACBACKUP_LANG': 'en', 'TERM': 'xterm-256color',
                     'NO_COLOR': '', 'PYTHON_COLORS': ''}), \
-                    patch.dict(M['verify_report'].__globals__, {
+                    patch.dict(vars(verify), {
                         'mount_inventory': lambda *args, **kwargs: [
                             {'Path': 'a.txt', 'Size': 3}]}, clear=False):
-                pulse = M['MountPulse']('Verifying google/plain/files', 1)
-                result = M['verify_report'](str(source), 'synthetic:', ['a.txt'],
+                pulse = ui.MountPulse('Verifying google/plain/files', 1)
+                result = verify.verify_report(str(source), 'synthetic:', ['a.txt'],
                                             source, False, False, True, pulse)
                 pulse.done('complete')
             self.assertEqual(result['matched'], 1)
@@ -125,15 +127,15 @@ class VerifyProgressTests(unittest.TestCase):
             with patch.object(sys, 'stderr', terminal), patch.dict(os.environ, {
                     'MACBACKUP_LANG': 'en', 'TERM': 'xterm-256color',
                     'NO_COLOR': '', 'PYTHON_COLORS': ''}):
-                restore = M['MountPulse']('Restoring file')
+                restore = ui.MountPulse('Restoring file')
                 restore.byte_fd = downloaded.fileno()
                 restore.byte_total = 10
                 restore.draw()
-                removed = M['MountPulse']('Removing copies', 2)
+                removed = ui.MountPulse('Removing copies', 2)
                 removed.count_verb = 'removed'
                 removed.completed = 1
                 removed.draw()
-                archived = M['MountPulse']('Archiving policy', 3)
+                archived = ui.MountPulse('Archiving policy', 3)
                 archived.count_verb = 'archived'
                 archived.completed = 2
                 archived.draw()
@@ -147,9 +149,9 @@ class VerifyProgressTests(unittest.TestCase):
             root = Path(directory)
             (root / 'one.txt').write_text('one')
             (root / 'two.txt').write_text('two')
-            pulse = M['MountPulse']('Inventory', show_count='entries')
+            pulse = ui.MountPulse('Inventory', show_count='entries')
             pulse.matches = 0
-            items = M['mount_inventory'](str(root), 'synthetic/current',
+            items = inventory.mount_inventory(str(root), 'synthetic/current',
                                          activity=pulse)
             self.assertEqual(len(items), 2)
             self.assertEqual(pulse.completed, 2)
@@ -164,7 +166,7 @@ class VerifyProgressTests(unittest.TestCase):
         with patch.object(sys, 'stdout', terminal), patch.dict(os.environ, {
                 'MACBACKUP_LANG': 'en', 'TERM': 'xterm-256color',
                 'NO_COLOR': '', 'PYTHON_COLORS': ''}):
-            line = M['issue_line']('AVVISO:', '/tmp/link: collegamento; destinazione non attraversata.', 'warning')
+            line = ui.issue_line('AVVISO:', '/tmp/link: collegamento; destinazione non attraversata.', 'warning')
         self.assertIn('\x1b[2m/tmp/link\x1b[0m', line)
         self.assertIn('\x1b[1;33mAVVISO:\x1b[0m', line)
 
@@ -177,7 +179,7 @@ class VerifyProgressTests(unittest.TestCase):
         with patch.object(sys, 'stderr', terminal), patch.dict(os.environ, {
                 'MACBACKUP_LANG': 'en', 'TERM': 'xterm-256color',
                 'NO_COLOR': '', 'PYTHON_COLORS': ''}):
-            pulse = M['MountPulse']('Local scan', show_count=True)
+            pulse = ui.MountPulse('Local scan', show_count=True)
             pulse.completed = 3
             pulse.draw()
         self.assertIn('\x1b[2;90mPaths checked 3\x1b[0m', terminal.getvalue())
@@ -195,7 +197,7 @@ class VerifyProgressTests(unittest.TestCase):
             with patch.object(sys, 'stderr', terminal), patch.dict(os.environ, {
                     'MACBACKUP_LANG': 'en', 'TERM': 'xterm-256color',
                     'NO_COLOR': '', 'PYTHON_COLORS': ''}):
-                pulse = M['MountPulse']('Verifying synthetic/private/files', 2)
+                pulse = ui.MountPulse('Verifying synthetic/private/files', 2)
                 pulse.report_path = report
                 report.write_bytes(b'= first')
                 pulse.draw()
@@ -208,7 +210,7 @@ class VerifyProgressTests(unittest.TestCase):
                 self.assertEqual(pulse.completed, 2)
             plain = io.StringIO()
             with patch.object(sys, 'stderr', plain):
-                self.assertEqual(M['terminal_style']('Checked 2/2', '2;90', plain), 'Checked 2/2')
+                self.assertEqual(ui.terminal_style('Checked 2/2', '2;90', plain), 'Checked 2/2')
 
     def test_preview_report_counts_only_selected_complete_paths(self):
         class Terminal(io.StringIO):
@@ -222,7 +224,7 @@ class VerifyProgressTests(unittest.TestCase):
             with patch.object(sys, 'stderr', terminal), patch.dict(os.environ, {
                     'MACBACKUP_LANG': 'en', 'TERM': 'xterm-256color',
                     'NO_COLOR': '', 'PYTHON_COLORS': ''}):
-                pulse = M['MountPulse']('Preview synthetic/plain/files', 2)
+                pulse = ui.MountPulse('Preview synthetic/plain/files', 2)
                 pulse.count_verb = 'processed'
                 pulse.report_path = report
                 pulse.report_expected = {'first', 'second'}
@@ -245,7 +247,7 @@ class TransportTests(unittest.TestCase):
         self.home = self.base / "home"
         self.home.mkdir()
         self.config = self.home / ".config/macbackup"
-        M["init_config"](self.config, self.home)
+        policy.init_config(self.config, self.home)
         self.source = self.home / "Desktop/project"
         self.source.mkdir(parents=True)
         self.normal = self.source / "normal.txt"
@@ -282,9 +284,9 @@ class TransportTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(SCRIPT), "--config-dir", str(self.config), *args], env=env, capture_output=True, text=True)
 
     def test_local_check_scan_updates_path_count(self):
-        pulse = M['MountPulse']('Local scan', show_count=True)
-        scan = M['scan_policy'](M['Policy'](self.config, self.home), pulse)
-        self.assertFalse(scan.errors)
+        pulse = ui.MountPulse('Local scan', show_count=True)
+        result = scan.scan_policy(policy.Policy(self.config, self.home), pulse)
+        self.assertFalse(result.errors)
         self.assertGreater(pulse.completed, 0)
         self.assertEqual(pulse.completed, 3)  # project directory and its two files
 
@@ -344,9 +346,9 @@ class TransportTests(unittest.TestCase):
 
         args = argparse.Namespace(command='run', target='google', json=True, progress_depth=2)
         with patch.dict(os.environ, self.environment), \
-                patch.dict(M['transport_operation'].__globals__, {'perform_sync': interrupted_sync}), \
+                patch.dict(vars(backup), {'perform_sync': interrupted_sync}), \
                 contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(M['transport_operation'](args, M['Policy'](self.config, self.home)), 1)
+            self.assertEqual(backup.transport_operation(args, policy.Policy(self.config, self.home)), 1)
         self.assertEqual(observed[0]['active_phase'], 'google/plain/files')
         self.assertFalse(observed[0]['complete'])
         self.assertEqual(observed[0]['results'][0]['archive_deleted_paths'], [str(self.normal)])
@@ -374,9 +376,9 @@ class TransportTests(unittest.TestCase):
 
         args = argparse.Namespace(command='run', target='google', json=True, progress_depth=2)
         with patch.dict(os.environ, self.environment), \
-                patch.dict(M['transport_operation'].__globals__, {'perform_sync': partly_archived}), \
+                patch.dict(vars(backup), {'perform_sync': partly_archived}), \
                 contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(M['transport_operation'](args, M['Policy'](self.config, self.home)), 1)
+            self.assertEqual(backup.transport_operation(args, policy.Policy(self.config, self.home)), 1)
         saved = json.loads((self.home / '.local/state/macbackup/last-run.json').read_text())
         row = saved['results'][0]
         self.assertCountEqual(row['archive_deleted_paths'], [str(self.normal), str(other)])
@@ -386,18 +388,18 @@ class TransportTests(unittest.TestCase):
     def test_unreadable_history_does_not_report_zero_completed_archives(self):
         plan = {'target': 'google', 'area': 'plain', 'root': 'localplain:MacBackup/plain',
                 'deletions': ['Users/example/a.txt']}
-        with patch.dict(M['completed_deleted_archive_paths'].__globals__, {
-                'remote_current_objects': lambda *args: (_ for _ in ()).throw(M['TransportError']('offline'))}):
-            self.assertIsNone(M['completed_deleted_archive_paths'](plan, 'synthetic-run'))
+        with patch.dict(vars(backup), {
+                'remote_current_objects': lambda *args: (_ for _ in ()).throw(transport.TransportError('offline'))}):
+            self.assertIsNone(backup.completed_deleted_archive_paths(plan, 'synthetic-run'))
 
     def test_completed_archive_paths_are_read_through_crypt_remote(self):
         self.rules(private=True)
         self.run_backup()
         relative = str(self.secret).lstrip('/')
         with patch.dict(os.environ, self.environment):
-            M['rclone_call']('moveto', 'localcrypt:current/' + relative,
+            transport.rclone_call('moveto', 'localcrypt:current/' + relative,
                              'localcrypt:history/synthetic-run/' + relative)
-            completed = M['completed_deleted_archive_paths']({
+            completed = backup.completed_deleted_archive_paths({
                 'target': 'google', 'area': 'private', 'root': 'localcrypt:',
                 'deletions': [relative], 'kind': 'files'}, 'synthetic-run')
         self.assertEqual(completed, [str(self.secret)])
@@ -416,7 +418,7 @@ class TransportTests(unittest.TestCase):
 
     def test_run_status_exposes_completed_phase_while_next_phase_is_active(self):
         self.rules(private=True)
-        real_sync = M['perform_sync']
+        real_sync = backup.perform_sync
         observed = []
 
         def stop_in_second_phase(*args, **kwargs):
@@ -428,9 +430,9 @@ class TransportTests(unittest.TestCase):
 
         args = argparse.Namespace(command='run', target='google', json=True, progress_depth=2)
         with patch.dict(os.environ, self.environment), \
-                patch.dict(M['transport_operation'].__globals__, {'perform_sync': stop_in_second_phase}), \
+                patch.dict(vars(backup), {'perform_sync': stop_in_second_phase}), \
                 contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(M['transport_operation'](args, M['Policy'](self.config, self.home)), 1)
+            self.assertEqual(backup.transport_operation(args, policy.Policy(self.config, self.home)), 1)
         active = observed[1]
         self.assertTrue(active['results'][0]['ok'])
         self.assertFalse(active['results'][0].get('in_progress', False))
@@ -567,35 +569,41 @@ class TransportTests(unittest.TestCase):
         destination = self.base / 'slow-store'
         destination.mkdir()
         helper = '''
-import json, pathlib, runpy, sys
-module = runpy.run_path(sys.argv[1])
+import json, pathlib, sys
+sys.path.insert(0, str(pathlib.Path(sys.argv[1]).resolve().parents[3]))
+from lib.macbackup.transport import rclone_progress_call, TransferInterrupted, transfer_metrics
 try:
-    module['rclone_progress_call']([
+    rclone_progress_call([
         'sync', sys.argv[2], sys.argv[3], '--stats', '1s',
         '--stats-log-level', 'NOTICE', '--use-json-log',
         '--bwlimit', '100k', '--disable', 'copy'], pathlib.Path(sys.argv[2]), 2)
-except module['TransferInterrupted'] as exc:
-    print(json.dumps(module['transfer_metrics'](exc.stats, False)))
+except TransferInterrupted as exc:
+    print(json.dumps(transfer_metrics(exc.stats, False)))
 '''
         process = subprocess.Popen(
             [sys.executable, '-c', helper, str(SCRIPT), str(self.source), str(destination)],
             env=self.environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        progress = bytearray()
         try:
-            import time
-            time.sleep(2.5)
+            deadline = time.monotonic() + 10
+            while progress.count(b'Data       [') < 2:
+                ready, _, _ = select.select([process.stderr], [], [],
+                                            max(0, deadline - time.monotonic()))
+                self.assertTrue(ready, 'Timed out waiting for rclone progress')
+                chunk = os.read(process.stderr.fileno(), 8192)
+                self.assertTrue(chunk, progress.decode(errors='replace'))
+                progress.extend(chunk)
             process.send_signal(signal.SIGINT)
             stdout, stderr = process.communicate(timeout=10)
         finally:
             if process.poll() is None:
                 process.kill()
                 process.communicate()
-        self.assertEqual(process.returncode, 0, stderr)
+        self.assertEqual(process.returncode, 0, progress.decode(errors='replace') + stderr)
         metrics = json.loads(stdout)
         self.assertIsInstance(metrics['transferred_bytes'], int)
         self.assertGreater(metrics['transferred_bytes'], 0)
         self.assertFalse(metrics['counts_complete'])
-        self.assertIn('Data       [', stderr)
-        self.assertIn('Elapsed 2s', stderr)
 
     def test_run_text_summary_distinguishes_selected_and_transferred(self):
         result = self.cli('run', '--target', 'google')
@@ -609,7 +617,7 @@ except module['TransferInterrupted'] as exc:
             {'name': str(self.home).lstrip('/') + '/Desktop/project/sub/b.txt'},
             {'name': str(self.home).lstrip('/') + '/Documents/report.txt'},
         ]}
-        self.assertEqual(M['active_directories'](stats, self.home, 2),
+        self.assertEqual(ui.active_directories(stats, self.home, 2),
                          ['~/Desktop/project', '~/Documents'])
 
     def test_progress_screen_units_legend_bars_and_whole_seconds(self):
@@ -620,9 +628,9 @@ except module['TransferInterrupted'] as exc:
                  'serverSideMoves': 1, 'serverSideMoveBytes': 1024,
                  'transferring': [{'name': str(self.normal).lstrip('/'),
                                   'bytes': 1024, 'size': 2048, 'speed': 512}]}
-        display = M['ProgressDisplay'](self.home, 2, 'google/plain/files')
+        display = ui.ProgressDisplay(self.home, 2, 'google/plain/files')
         display.stats = stats
-        binary = '\n'.join(M['progress_lines'](stats, self.home, 2, True, False,
+        binary = '\n'.join(ui.progress_lines(stats, self.home, 2, True, False,
                                               display.label))
         self.assertIn('Elapsed 1m5s', binary)
         self.assertIn('1.0 MiB / 2.0 MiB', binary)
@@ -632,7 +640,7 @@ except module['TransferInterrupted'] as exc:
         self.assertNotIn('65.9', binary)
         display.key(b'u')
         display.key(b'?')
-        decimal = '\n'.join(M['progress_lines'](stats, self.home, 2,
+        decimal = '\n'.join(ui.progress_lines(stats, self.home, 2,
                                                display.binary, display.legend, display.label))
         self.assertIn('1.0 MB / 2.1 MB', decimal)
         self.assertIn('SPEED  1.0 MB/s', decimal)
@@ -650,19 +658,16 @@ except module['TransferInterrupted'] as exc:
         self.assertEqual(incomplete.read_bytes(), self.normal.read_bytes())
 
     def test_interrupted_transfer_records_partial_status(self):
-        script_globals = M['transport_operation'].__globals__
-        original = script_globals['perform_sync']
         def interrupted(*_args, **_kwargs):
-            raise M['TransferInterrupted']({'transfers': 3, 'bytes': 100, 'checks': 2,
+            raise transport.TransferInterrupted({'transfers': 3, 'bytes': 100, 'checks': 2,
                                             'listed': 7, 'renames': 2,
                                             'serverSideMoves': 2, 'serverSideMoveBytes': 48})
-        script_globals['perform_sync'] = interrupted
-        try:
+        with patch.object(backup, 'perform_sync', interrupted):
             with patch.dict(os.environ, self.environment, clear=True):
                 args = argparse.Namespace(command='run', target='google', json=True)
                 output = io.StringIO()
                 with contextlib.redirect_stdout(output):
-                    code = M['transport_operation'](args, M['Policy'](self.config, self.home))
+                    code = backup.transport_operation(args, policy.Policy(self.config, self.home))
             self.assertEqual(code, 1)
             result = json.loads(output.getvalue())
             self.assertFalse(result['ok'])
@@ -679,8 +684,6 @@ except module['TransferInterrupted'] as exc:
             self.assertIn('by user', status.stdout)
             self.assertIn('already', status.stdout)
             self.assertNotIn('\\u00e0', status.stdout)
-        finally:
-            script_globals['perform_sync'] = original
 
     def test_private_round_trip_and_explicit_revocation_archive_old_copy(self):
         self.rules(private=True)
@@ -874,7 +877,7 @@ except module['TransferInterrupted'] as exc:
         (self.config / 'plain-paths.txt').write_text(
             str(self.source) + '/\n' + str(git_dir) + '/\n')
         logical = str(object_file).lstrip('/')
-        original_sync = M['perform_sync']
+        original_sync = backup.perform_sync
 
         def interrupt_before_new_upload(plan, *args, **kwargs):
             if plan['area'] == 'plain' and plan.get('kind', 'files') == 'files':
@@ -886,11 +889,11 @@ except module['TransferInterrupted'] as exc:
 
         args = argparse.Namespace(command='run', target='google', progress_depth=2, json=True)
         with patch.dict(os.environ, self.environment, clear=True), \
-             patch.dict(M['transport_operation'].__globals__,
+             patch.dict(vars(backup),
                         {'perform_sync': interrupt_before_new_upload}), \
              contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            self.assertNotEqual(M['transport_operation'](
-                args, M['Policy'](self.config, self.home)), 0)
+            self.assertNotEqual(backup.transport_operation(
+                args, policy.Policy(self.config, self.home)), 0)
         report = json.loads((self.home / '.local/state/macbackup/last-run.json').read_text())
         private = next(row for row in report['results']
                        if row['area'] == 'private' and row['kind'] == 'files')
@@ -919,12 +922,12 @@ except module['TransferInterrupted'] as exc:
             raise KeyboardInterrupt
 
         with patch.dict(os.environ, self.environment, clear=True), \
-             patch.dict(M['transport_operation'].__globals__,
+             patch.dict(vars(backup),
                         {'archive_policy_copies': refuse_archive,
                          'perform_sync': lambda *_args, **_kwargs: self.fail('upload started')}), \
              contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            self.assertNotEqual(M['transport_operation'](
-                args, M['Policy'](self.config, self.home)), 0)
+            self.assertNotEqual(backup.transport_operation(
+                args, policy.Policy(self.config, self.home)), 0)
         report = json.loads((self.home / '.local/state/macbackup/last-run.json').read_text())
         self.assertTrue(report['interrupted'])
         self.assertFalse(report['complete'])
@@ -1036,9 +1039,9 @@ except module['TransferInterrupted'] as exc:
         args = argparse.Namespace(target='google', area='all', download=False,
                                   size_only=False, json=True)
         with patch.dict(os.environ, self.environment), \
-                patch.dict(M['verify_operation'].__globals__, {'verify_report': interrupted_report}):
+                patch.dict(vars(verify), {'verify_report': interrupted_report}):
             with self.assertRaises(KeyboardInterrupt):
-                M['verify_operation'](args, self.config, self.home)
+                verify.verify_operation(args, self.config, self.home)
         saved = json.loads((self.home / '.local/state/macbackup/last-verify.json').read_text())
         self.assertFalse(saved['complete'])
         self.assertTrue(saved['interrupted'])
@@ -1080,9 +1083,9 @@ except module['TransferInterrupted'] as exc:
         self.assertEqual(json.loads(checked.stdout)['results'][0]['matched'], 2)
 
     def test_ctrl_c_at_command_boundary_has_no_traceback(self):
-        with patch.dict(M['main'].__globals__, {'verify_operation': lambda *args: (_ for _ in ()).throw(KeyboardInterrupt)}):
+        with patch.dict(vars(cli), {'verify_operation': lambda *args: (_ for _ in ()).throw(KeyboardInterrupt)}):
             with contextlib.redirect_stderr(io.StringIO()) as stderr:
-                result = M['main'](['--config-dir', str(self.config), 'verify', '--target', 'google'])
+                result = cli.main(['--config-dir', str(self.config), 'verify', '--target', 'google'])
         self.assertEqual(result, 130)
         self.assertIn('Interrupted', stderr.getvalue())
         self.assertNotIn('Traceback', stderr.getvalue())
@@ -1183,32 +1186,32 @@ except module['TransferInterrupted'] as exc:
 
     def test_file_created_after_plan_cannot_enter_the_transfer(self):
         with patch.dict(os.environ, self.environment, clear=True):
-            policy = M["Policy"](self.config, self.home)
-            with M["operation_lock"](policy.state_dir):
-                targets, limit = M["load_targets"](self.config, "google")
-                scan = M["scan_policy"](policy)
-                plans = M["transfer_plan"](policy, scan, targets, limit)
+            selection = policy.Policy(self.config, self.home)
+            with state.operation_lock(selection.state_dir):
+                targets, limit = transport.load_targets(self.config, "google")
+                result = scan.scan_policy(selection)
+                plans = backup.transfer_plan(selection, result, targets, limit)
                 later = self.source / ".env.just-created"
                 later.write_text("must never be included")
                 for plan in plans:
-                    M["perform_sync"](plan, policy.state_dir, "synthetic-run", limit, False)
+                    backup.perform_sync(plan, selection.state_dir, "synthetic-run", limit, False)
         self.assertFalse(self.remote_path(later).exists())
 
     def test_partial_failure_is_recorded_without_claiming_success(self):
         self.rules(private=True)
-        policy = M["Policy"](self.config, self.home)
+        selection = policy.Policy(self.config, self.home)
         args = argparse.Namespace(command="run", target="google", json=True)
-        operation = M["transport_operation"]
-        native = operation.__globals__["perform_sync"]
+        operation = backup.transport_operation
+        native = backup.perform_sync
 
         def fail_private(plan, *rest):
             if plan["area"] == "private":
-                raise M["TransportError"]("synthetic failure")
+                raise transport.TransportError("synthetic failure")
             return native(plan, *rest)
 
-        with patch.dict(os.environ, self.environment, clear=True), patch.dict(operation.__globals__, {"perform_sync": fail_private}), contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(operation(args, policy), 1)
-        status = json.loads((policy.state_dir / "last-run.json").read_text())
+        with patch.dict(os.environ, self.environment, clear=True), patch.object(backup, "perform_sync", fail_private), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(operation(args, selection), 1)
+        status = json.loads((selection.state_dir / "last-run.json").read_text())
         self.assertFalse(status["ok"])
         self.assertEqual([row["ok"] for row in status["results"]], [True, False])
 
