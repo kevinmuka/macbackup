@@ -14,7 +14,7 @@ from unittest.mock import patch
 from lib.macbackup import policy, scan
 
 
-SCRIPT = Path(__file__).resolve().parents[2] / "home/.config/scripts/macbackup"
+SCRIPT = Path(__file__).resolve().parents[2] / "bin/macbackup"
 
 
 class LocalSelectorTests(unittest.TestCase):

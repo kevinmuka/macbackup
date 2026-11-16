@@ -6,13 +6,13 @@ Questa è la traduzione italiana del [manuale principale in inglese](README.md).
 
 `macbackup` seleziona file e directory del Mac, li copia tramite rclone e separa i dati consultabili (`plain`) da quelli cifrati con rclone crypt (`private`). La struttura remota conserva i percorsi originali e archivia le copie precedenti in `history`. Non è un backup avviabile del Mac né uno snapshot consistente di applicazioni in esecuzione.
 
-Questo manuale descrive il comportamento del programma e usa **esempi**, non la configurazione di un computer specifico. Per vedere la propria selezione usare `macbackup check` e `macbackup preview --local`; per l'ultimo trasferimento usare `macbackup status`. La [guida alle policy](POLICY_DESIGN.md) separa uso dettagliato ed esempi dalle motivazioni e dalle invarianti; la cronologia delle modifiche e dei collaudi è in [CHANGELOG.md](CHANGELOG.md).
+Questo manuale descrive il comportamento del programma e usa **esempi**, non la configurazione di un computer specifico. Per vedere la propria selezione usare `macbackup check` e `macbackup preview --local`; per l'ultimo trasferimento usare `macbackup status`. La [guida alle policy](docs/POLICY_DESIGN.md) separa uso dettagliato ed esempi dalle motivazioni e dalle invarianti; la cronologia delle modifiche e dei collaudi è in [CHANGELOG.md](docs/CHANGELOG.md).
 
 ## 1. Installazione e primo controllo
 
 macbackup funziona su macOS. Per l'installazione manuale servono Python 3.11 o successivo disponibile come `python3` e rclone nel `PATH`. Il codice Python non richiede pacchetti esterni. Per usare `use_gitignore = true` serve anche Git.
 
-Dopo aver installato i dotfiles con `dot.sh`, esegui `~/.config/scripts/macbackup` oppure aggiungi `~/.config/scripts` al `PATH` per usare `macbackup`. Il launcher segue il symlink fino al repository e carica il pacchetto da `lib/macbackup/`.
+Da una copia del repository, esegui `./bin/macbackup`. Per usare il solo nome `macbackup`, aggiungi la directory `bin/` del repository al `PATH` oppure crea un symlink al launcher in una directory già nel `PATH`. Il launcher risolve i collegamenti e carica il pacchetto da `lib/macbackup/`.
 
 ### Installazione da un unico file eseguibile
 
@@ -24,13 +24,13 @@ install -m 755 ./macbackup ~/.local/bin/macbackup
 ~/.local/bin/macbackup --version
 ```
 
-Aggiungi `~/.local/bin` al `PATH` per eseguirlo per nome. L'autocompletamento Zsh è disponibile separatamente tramite l'integrazione dei dotfiles.
+Aggiungi `~/.local/bin` al `PATH` per eseguirlo per nome. Per il completamento, vedi [Autocompletamento Zsh](#611-autocompletamento-zsh).
 
 Per creare l'archivio da una copia del repository, esegui `python3 scripts/build_macbackup.py` nella sua directory principale. Il file viene creato in `dist/macbackup`. Scegli un'altra destinazione con `--output FILE`. Se la destinazione esiste già, la build la lascia intatta.
 
 ### Homebrew (pubblicazione in sospeso)
 
-Dopo la pubblicazione del tap e della release, installa con `brew install kevinmuka/tap/macbackup` e aggiorna con `brew upgrade macbackup`. La formula installa Python e rclone come dipendenze e usa lo stesso archivio eseguibile del download diretto. Non configura gli account cloud né installa l'integrazione Zsh dei dotfiles. Se entrambi i launcher sono nel `PATH`, `command -v macbackup` mostra quale usa la shell.
+Dopo la pubblicazione del tap e della release, installa con `brew install kevinmuka/tap/macbackup` e aggiorna con `brew upgrade macbackup`. La formula installa Python e rclone come dipendenze e usa lo stesso archivio eseguibile del download diretto. Configura gli account cloud e il completamento Zsh a parte. Se hai più installazioni nel `PATH`, `command -v macbackup` mostra quale usa la shell.
 
 Per preparare una release, esegui `python3 scripts/build_macbackup_release.py` dalla directory principale del repository. La nuova directory `dist/macbackup-VERSION/` contiene l'eseguibile autonomo, il suo archivio tar, `SHA256SUMS` e `Formula/macbackup.rb`. Pubblica i download con il tag `macbackup-vVERSION`, poi aggiungi al tap la formula generata dalla **stessa build**. La formula verifica il checksum esatto del tarball.
 
@@ -63,9 +63,9 @@ Per tornare all'inglese, eseguire `unset MACBACKUP_LANG` e ricaricare l'integraz
 
 | Elemento | Percorso tipico |
 |---|---|
-| Script versionato | `<repo-dotfiles>/home/.config/scripts/macbackup` |
-| Pacchetto Python interno e catalogo delle lingue | `<repo-dotfiles>/lib/macbackup/` |
-| Comando tramite symlink dei dotfiles | `~/.config/scripts/macbackup` |
+| Script versionato | `<macbackup-repo>/bin/macbackup` |
+| Pacchetto Python interno e catalogo delle lingue | `<macbackup-repo>/lib/macbackup/` |
+| Comando dopo un’installazione manuale | `~/.local/bin/macbackup` |
 | Elenchi e impostazioni | `~/.config/macbackup/` |
 | Stato e piani `forget` | `~/.local/state/macbackup/` |
 | Configurazione rclone | percorso restituito da `rclone config file` |
@@ -135,7 +135,7 @@ Il validatore controlla anche le regole che si nasconderebbero a vicenda. Rifiut
 
 Le regole basate sul nome ignorano maiuscole e minuscole, mentre i percorsi assoluti conservano la grafia esatta. Sono errori i nomi TOML duplicati, un pattern explicit-only di directory che corrisponde a un valore di `private_directory_names` e un pattern explicit-only di file che corrisponde a un valore di `ignored_file_names`. Valgono anche le corrispondenze tramite wildcard, come `.g*/` con `.git` e `.D*` con `.DS_Store`. Quest'ultimo incrocio è rifiutato perché il controllo dei nomi ignorati aggirerebbe la protezione explicit-only contro gli alias hard link. Il pattern per file `.git` e il nome di directory privata `.git` sono compatibili: riguardano tipi diversi. Fra pattern explicit-only dello stesso tipo, la copertura completa è un errore (`node*/` rende ridondante `node_modules/`), mentre una sovrapposizione parziale dimostrabile è un avviso (`node*/` e `*modules/`). Questi controlli avvengono al caricamento della policy, prima dell'accesso al cloud.
 
-Per i nomi sensibili, mantieni il nome in explicit-only senza aggiungerlo anche a `ignored_file_names`. Altrimenti il controllo dei nomi ignorati termina prima che lo scanner registri l'inode come protetto: un secondo nome hard link potrebbe esporre gli stessi byte nell'area plain. Un hard link è un altro nome per lo stesso file, a differenza di un symlink. Il [documento di design della policy](POLICY_DESIGN.md) conserva questa e le altre motivazioni dei controlli sulle sovrapposizioni.
+Per i nomi sensibili, mantieni il nome in explicit-only senza aggiungerlo anche a `ignored_file_names`. Altrimenti il controllo dei nomi ignorati termina prima che lo scanner registri l'inode come protetto: un secondo nome hard link potrebbe esporre gli stessi byte nell'area plain. Un hard link è un altro nome per lo stesso file, a differenza di un symlink. Il [documento di design della policy](docs/POLICY_DESIGN.md) conserva questa e le altre motivazioni dei controlli sulle sovrapposizioni.
 
 Gli incroci con `.gitignore` sono valutati durante la scansione locale. Una regola Git effettiva che esclude normalmente un percorso non produce avvisi. Se un'inclusione esatta la scavalca, `check` mostra il percorso, la riga dell'inclusione e la sorgente e riga del `.gitignore`. La classificazione automatica di una directory in private che scavalca `.gitignore` produce al massimo un avviso per directory. Queste eccezioni intenzionali non bloccano `run`; includere esattamente una directory non estende l'eccezione ai suoi discendenti.
 
@@ -569,10 +569,10 @@ Il risultato distingue la rimozione dalle cartelle attive e la modalità richies
 
 ### 6.11 Autocompletamento Zsh
 
-Nei dotfiles sono presenti `home/.zsh/completions/_macbackup` (inglese), `home/.zsh/completions/_macbackup_it` (italiano) e `home/.zsh/integrations/macbackup.zsh`. L'integrazione propone comandi, flag, valori di `--target` e `--area`, e percorsi. Se la shell è già aperta dopo un aggiornamento, aprire un nuovo terminale oppure ricaricare l'integrazione:
+In `completions/zsh/` trovi `_macbackup` (inglese), `_macbackup_it` (italiano) e lo script di integrazione `macbackup.zsh`. L'integrazione propone comandi, flag, valori di `--target` e `--area`, e percorsi. Carica lo script da `.zshrc` oppure da una shell già aperta. Ricaricalo quando cambi `MACBACKUP_LANG`.
 
 ```sh
-source "$HOME/.zsh/integrations/macbackup.zsh"
+source /percorso/assoluto/macbackup/completions/zsh/macbackup.zsh
 ```
 
 Il completamento non esegue `macbackup` o rclone e non accede al cloud. Le descrizioni sono compatte e colorate solo se il terminale lo consente. Quando si aggiungono flag al parser, aggiornare anche il completamento e i relativi test.

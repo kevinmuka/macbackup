@@ -20,7 +20,7 @@ from lib.macbackup import cli, inventory, policy, scan, state, transport, ui
 from lib.macbackup.commands import backup, verify
 
 
-SCRIPT = Path(__file__).resolve().parents[2] / "home/.config/scripts/macbackup"
+SCRIPT = Path(__file__).resolve().parents[2] / "bin/macbackup"
 
 
 class VerifyProgressTests(unittest.TestCase):

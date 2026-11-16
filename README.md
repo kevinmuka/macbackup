@@ -4,17 +4,17 @@
 
 `macbackup` selects files and directories on a Mac, copies them through rclone, and separates readable files (`plain`) from files encrypted with rclone crypt (`private`). The remote layout mirrors original paths and keeps previous copies in `history`. It is neither a bootable Mac backup nor a consistent snapshot of running applications.
 
-This is the **primary, current manual**. It uses examples rather than one computer's configuration. An [Italian translation](README.it.md) is also available. The [policy reference](POLICY_DESIGN.md) separates detailed usage and examples from design reasons and invariants; the [technical changelog](CHANGELOG.md) records when behavior changed and how it was tested. For your actual selection, use `macbackup check` and `macbackup preview --local`; for the last transfer, use `macbackup status`.
+This is the **primary, current manual**. It uses examples rather than one computer's configuration. An [Italian translation](README.it.md) is also available. The [policy reference](docs/POLICY_DESIGN.md) separates detailed usage and examples from design reasons and invariants; the [technical changelog](docs/CHANGELOG.md) records when behavior changed and how it was tested. For your actual selection, use `macbackup check` and `macbackup preview --local`; for the last transfer, use `macbackup status`.
 
 ## 1. Installation and first check
 
 macbackup runs on macOS. For a manual installation, you need Python 3.11 or later available as `python3` and rclone in `PATH`. The Python code has no external package dependencies. `use_gitignore = true` also requires Git.
 
-With the dotfiles installed through `dot.sh`, run `~/.config/scripts/macbackup` or add `~/.config/scripts` to `PATH` and run `macbackup`. This launcher follows the symlink back to the checkout and loads `lib/macbackup/`.
+From a source checkout, run `./bin/macbackup`. To use `macbackup` by name, add the checkout’s `bin/` directory to `PATH` or symlink the launcher into a directory already on `PATH`. The launcher resolves symlinks and loads `lib/macbackup/` from the checkout.
 
 ### Install a single executable file
 
-The standalone `macbackup` file is an executable Python archive built with `zipapp`. It contains the application code and Italian catalog. It runs outside the dotfiles checkout and uses the `python3` on your `PATH`. To install a built copy, run these commands from the directory containing the file:
+The standalone `macbackup` file is an executable Python archive built with `zipapp`. It contains the application code and Italian catalog. It runs outside the source checkout and uses the `python3` on your `PATH`. To install a built copy, run these commands from the directory containing the file:
 
 ```sh
 mkdir -p ~/.local/bin
@@ -22,13 +22,13 @@ install -m 755 ./macbackup ~/.local/bin/macbackup
 ~/.local/bin/macbackup --version
 ```
 
-Add `~/.local/bin` to `PATH` to run it by name. Zsh completion is available separately through the dotfiles integration.
+Add `~/.local/bin` to `PATH` to run it by name. For Zsh completion, see [Zsh completion](#611-zsh-completion).
 
 To build the archive from a checkout, run `python3 scripts/build_macbackup.py` at the repository root. The output is `dist/macbackup`. Use `--output FILE` to choose a new location. The builder preserves any existing file at the destination.
 
 ### Homebrew (publication pending)
 
-Once the tap and release are public, install with `brew install kevinmuka/tap/macbackup` and update with `brew upgrade macbackup`. The formula installs Python and rclone as dependencies and uses the same executable archive as the direct download. It does not configure cloud accounts or install the dotfiles' Zsh integration. If both launchers are on your `PATH`, `command -v macbackup` shows which one your shell uses.
+Once the tap and release are public, install with `brew install kevinmuka/tap/macbackup` and update with `brew upgrade macbackup`. The formula installs Python and rclone as dependencies and uses the same executable archive as the direct download. It leaves cloud account and Zsh completion setup to the user. If you have multiple installations on your `PATH`, `command -v macbackup` shows which one your shell uses.
 
 To prepare a release, maintainers can run `python3 scripts/build_macbackup_release.py` from the repository root. The new `dist/macbackup-VERSION/` directory contains the standalone executable, its tarball, `SHA256SUMS`, and `Formula/macbackup.rb`. Publish the downloads with the tag `macbackup-vVERSION`, then put the formula from that **same build** in the tap. The formula verifies the tarball's exact checksum.
 
@@ -61,9 +61,9 @@ Use `unset MACBACKUP_LANG` and reload the integration to return to English; `MAC
 
 | Item | Typical location |
 |---|---|
-| Versioned script | `<dotfiles-repo>/home/.config/scripts/macbackup` |
-| Internal Python package and locale catalog | `<dotfiles-repo>/lib/macbackup/` |
-| Command through dotfile symlinks | `~/.config/scripts/macbackup` |
+| Versioned script | `<macbackup-repo>/bin/macbackup` |
+| Internal Python package and locale catalog | `<macbackup-repo>/lib/macbackup/` |
+| Command after a manual installation | `~/.local/bin/macbackup` |
 | Lists and settings | `~/.config/macbackup/` |
 | State and `forget` plans | `~/.local/state/macbackup/` |
 | rclone configuration | Path returned by `rclone config file` |
@@ -127,7 +127,7 @@ The validator also checks rules that would conceal one another. It rejects the s
 
 Name rules are compared without regard to case, while absolute paths keep their exact spelling. Duplicate TOML names, a directory explicit-only pattern matching a `private_directory_names` value, and a file explicit-only pattern matching an `ignored_file_names` value are configuration errors. This includes wildcard matches such as `.g*/` against `.git` and `.D*` against `.DS_Store`. The latter combination is rejected because the ignored-name check would bypass explicit-only's hard-link alias protection. A file-only `.git` pattern and a private directory name `.git` are compatible: they apply to different object types. Among explicit-only patterns of the same type, full containment is an error (`node*/` makes `node_modules/` redundant), while demonstrable partial overlap is a warning (`node*/` and `*modules/`). These checks run when the policy is loaded, before cloud access.
 
-For sensitive names, keep the name in explicit-only rather than also adding it to `ignored_file_names`. The ignored-name check would otherwise return before the scanner records that the file's inode is protected; a second hard-link name could then expose the same bytes in plain. A hard link is another filename for the same file, unlike a symlink. The [policy design reference](POLICY_DESIGN.md) records this and the other overlap decisions in detail.
+For sensitive names, keep the name in explicit-only rather than also adding it to `ignored_file_names`. The ignored-name check would otherwise return before the scanner records that the file's inode is protected; a second hard-link name could then expose the same bytes in plain. A hard link is another filename for the same file, unlike a symlink. The [policy design reference](docs/POLICY_DESIGN.md) records this and the other overlap decisions in detail.
 
 `.gitignore` intersections are checked during the local scan. An effective ignore rule normally skips a path without a warning. If an exact inclusion overrides it, `check` reports the included path, its path-list line, and the `.gitignore` source and line. Automatic private-directory routing that overrides an ignore rule produces at most one warning per directory. Both are intentional exceptions: warnings do not block `run`, and an exact directory exception does not extend to its descendants.
 
@@ -513,10 +513,10 @@ Native revisions and items already in trash are separate from the current/histor
 
 ### 6.11 Zsh completion
 
-The dotfiles contain `home/.zsh/completions/_macbackup` (English), `_macbackup_it` (Italian), and `home/.zsh/integrations/macbackup.zsh`. Completion suggests subcommands, flags, targets, areas, and paths. In an existing shell after updating the files or changing `MACBACKUP_LANG`, open a new terminal or reload the integration:
+The `completions/zsh/` directory contains `_macbackup` (English), `_macbackup_it` (Italian), and their integration script `macbackup.zsh`. Completion suggests subcommands, flags, targets, areas, and paths. Source the integration from your `.zshrc` or from an existing shell. Source it again after changing `MACBACKUP_LANG`.
 
 ```sh
-source "$HOME/.zsh/integrations/macbackup.zsh"
+source /absolute/path/to/macbackup/completions/zsh/macbackup.zsh
 ```
 
 Completion does not execute macbackup or rclone or contact the cloud. Descriptions are compact and colored only on supported terminals. When adding parser flags, update both completion files and their tests.

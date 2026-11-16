@@ -1,6 +1,6 @@
 # macbackup: selection policy design
 
-This is a detailed reference for **using and maintaining** the implemented selection policy. It covers configuration syntax, the full decision order, the scope of each exception, examples, cloud consequences, and the reasons behind the rules. The [English user manual](README.md) and [Italian manual](README.it.md) cover the complete command workflow; the [changelog](CHANGELOG.md) records when behavior changed; the [TODO](TODO.md) holds unfinished work. For a behavior change, check the current script and tests before relying on this document. Examples here are synthetic and do not describe anyone's current backup.
+This is a detailed reference for **using and maintaining** the implemented selection policy. It covers configuration syntax, the full decision order, the scope of each exception, examples, cloud consequences, and the reasons behind the rules. The [English user manual](../README.md) and [Italian manual](../README.it.md) cover the complete command workflow; the [changelog](CHANGELOG.md) records when behavior changed; the [TODO](TODO.md) holds unfinished work. For a behavior change, check the current script and tests before relying on this document. Examples here are synthetic and do not describe anyone's current backup.
 
 Use **Part I** as a configuration and troubleshooting reference. **Part II** records the design reasons, safety properties, and known limits for readers changing the implementation or evaluating a validation rule.
 
@@ -34,7 +34,7 @@ ignored_file_names = [".DS_Store"]
 use_gitignore = true
 ```
 
-The same TOML file also contains `[targets.<name>]` tables with `enabled`, `plain`, and `private` remote settings; see the [user manual](README.md#3-configuration) for a complete example. `init` sets `use_gitignore = false` and `max_delete = 25`. The archive limit accepts integers from 0 through 10,000. Target settings determine where selected files go; they do not change how a path is classified.
+The same TOML file also contains `[targets.<name>]` tables with `enabled`, `plain`, and `private` remote settings; see the [user manual](../README.md#3-configuration) for a complete example. `init` sets `use_gitignore = false` and `max_delete = 25`. The archive limit accepts integers from 0 through 10,000. Target settings determine where selected files go; they do not change how a path is classified.
 
 A selected source can be anywhere on the Mac, not only below the home directory. External volumes need an additional identity safeguard before they can be treated as reliably present; that work remains in [TODO](TODO.md). A file in a selected directory may still be skipped or routed to the other area. `plain` and `private` are distinct outputs; listing a directory in plain does not force its protected or private descendants into plain.
 

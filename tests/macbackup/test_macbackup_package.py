@@ -15,8 +15,7 @@ from . import test_macbackup_transport as transport_tests
 
 
 REPO = Path(__file__).resolve().parents[2]
-CONFIG = REPO / 'home/.config'
-SCRIPT = CONFIG / 'scripts/macbackup'
+SCRIPT = REPO / 'bin/macbackup'
 BUILDER = REPO / 'scripts/build_macbackup.py'
 RELEASE_BUILDER = REPO / 'scripts/build_macbackup_release.py'
 
@@ -34,10 +33,9 @@ def archive_environment(environment: dict) -> dict:
 
 
 class PackageTests(unittest.TestCase):
-    def test_only_the_command_is_in_scripts(self):
+    def test_only_the_command_is_in_bin(self):
         self.assertTrue((REPO / 'lib/macbackup/locales/it.py').is_file())
-        self.assertFalse((CONFIG / 'macbackup_lib').exists())
-        self.assertFalse((CONFIG / 'scripts/macbackup_locale_it.py').exists())
+        self.assertEqual({path.name for path in SCRIPT.parent.iterdir()}, {'macbackup'})
         self.assertTrue(os.access(SCRIPT, os.X_OK))
 
     def test_symlinked_command_loads_both_languages(self):
@@ -116,7 +114,7 @@ class PackageTests(unittest.TestCase):
             sums = (release / 'SHA256SUMS').read_text().splitlines()
             self.assertEqual(sums, [f'{digest}  {name}' for name, digest in hashes.items()])
             formula = (release / 'Formula/macbackup.rb').read_text()
-            self.assertIn(f'/releases/download/macbackup-v{version}/{archive.name}"', formula)
+            self.assertIn(f'https://github.com/kevinmuka/macbackup/releases/download/macbackup-v{version}/{archive.name}"', formula)
             self.assertIn(f'sha256 "{hashes[archive.name]}"', formula)
 
             rebuilt = subprocess.run(command, cwd=directory, capture_output=True, text=True)

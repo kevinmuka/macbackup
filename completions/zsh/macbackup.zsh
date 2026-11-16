@@ -1,6 +1,6 @@
-# Loaded before compinit by ~/.zshrc; also safe to source in an existing shell.
+# Source from .zshrc before compinit, or from an existing shell.
 () {
-  local completion_dir="$HOME/.zsh/completions"
+  local completion_dir="${${(%):-%x}:A:h}"
   [[ -r "$completion_dir/_macbackup" ]] || return 0
 
   if (( ${fpath[(Ie)$completion_dir]} == 0 )); then

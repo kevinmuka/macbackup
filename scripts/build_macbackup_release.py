@@ -20,7 +20,7 @@ require "shellwords"
 class Macbackup < Formula
   desc "Back up selected Mac files with rclone"
   homepage "https://dotfiles.kevinmuka.dev/macbackup"
-  url "https://github.com/kevinmuka/dotfiles/releases/download/macbackup-v@VERSION@/macbackup-@VERSION@.tar.gz"
+  url "https://github.com/kevinmuka/macbackup/releases/download/macbackup-v@VERSION@/macbackup-@VERSION@.tar.gz"
   version "@VERSION@"
   sha256 "@SHA256@"
 

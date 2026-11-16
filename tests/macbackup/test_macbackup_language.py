@@ -12,7 +12,7 @@ from unittest.mock import patch
 from lib.macbackup import i18n
 
 
-SCRIPT = Path(__file__).resolve().parents[2] / 'home/.config/scripts/macbackup'
+SCRIPT = Path(__file__).resolve().parents[2] / 'bin/macbackup'
 
 
 class LanguageTests(unittest.TestCase):

@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 
-SCRIPT = Path(__file__).resolve().parents[2] / 'home/.config/scripts/macbackup'
+SCRIPT = Path(__file__).resolve().parents[2] / 'bin/macbackup'
 
 
 @unittest.skipUnless(shutil.which('rclone'), 'rclone is needed')

@@ -22,8 +22,8 @@ from lib.macbackup import cli
 
 
 REPO = Path(__file__).resolve().parents[2]
-INTEGRATION = REPO / "home/.zsh/integrations/macbackup.zsh"
-COMPLETION = REPO / "home/.zsh/completions/_macbackup"
+INTEGRATION = REPO / "completions/zsh/macbackup.zsh"
+COMPLETION = REPO / "completions/zsh/_macbackup"
 ZSH = shutil.which("zsh")
 
 
@@ -32,7 +32,6 @@ class ZshSession:
                  language: str = "en"):
         self.home = home
         self.pending = b""
-        (home / ".zsh").symlink_to(REPO / "home/.zsh", target_is_directory=True)
         (home / "bin").mkdir()
         self.canary = home / "command-was-executed"
         for name in ("macbackup", "rclone"):

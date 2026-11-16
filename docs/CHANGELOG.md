@@ -1,10 +1,14 @@
 # macbackup: technical changelog and test record
 
-This record preserves decisions, changes, and tests useful to macbackup maintainers, including future agents. It covers major milestones rather than every intermediate version. The [user manual](README.md) describes current behavior; an [Italian translation](README.it.md) is available for readers who prefer it. The [policy reference](POLICY_DESIGN.md) separates detailed policy usage from the enduring rationale and invariants, outside this chronology. The script, tests, and local configuration remain authoritative. Counts and paths below are **historical snapshots**, not values to copy or claims about the current backup.
+This record preserves decisions, changes, and tests useful to macbackup maintainers, including future agents. It covers major milestones rather than every intermediate version. The [user manual](../README.md) describes current behavior; an [Italian translation](../README.it.md) is available for readers who prefer it. The [policy reference](POLICY_DESIGN.md) separates detailed policy usage from the enduring rationale and invariants, outside this chronology. The script, tests, and local configuration remain authoritative. Counts and paths below are **historical snapshots**, not values to copy or claims about the current backup.
 
 When a rule changes, update the manual first if the user contract changes. Then record the reason, risk, tests, and remaining limits here. Do not publish secrets, tokens, or personal inventories.
 
 ---
+
+## Repository split (unreleased)
+
+The standalone checkout holds the launcher in `bin/`, the two Zsh completion definitions in `completions/zsh/`, and the release builders in `scripts/`. The Homebrew formula now targets this repository's releases. The original dotfiles repository retains the earlier commit history and can pin this checkout as a submodule.
 
 ## 2026-11-16 — Internal Python modules (0.16.0)
 
