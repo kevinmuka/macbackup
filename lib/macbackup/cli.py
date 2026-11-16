@@ -49,6 +49,7 @@ def localize_parser(parser: argparse.ArgumentParser) -> None:
 
 def make_parser() -> argparse.ArgumentParser:
     parser = LocalizedArgumentParser(
+        prog="macbackup",
         description="macbackup: protected file selection, preview and backup using rclone.",
         epilog='In path lists, directories need a trailing /; files and symlinks do not.'
     )

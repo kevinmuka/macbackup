@@ -30,6 +30,16 @@ The CLI sends `run`, remote `preview`, and `check --remote` to `transport_operat
 
 Command names, flags, JSON keys, path rules, and remote layout retain their previous contracts. Tests import the modules they exercise directly. All 225 tests passed with local fixtures, including local and encrypted rclone remotes. Help for the main command and all subcommands matched the previous version in English and Italian.
 
+### Standalone executable archive
+
+`scripts/build_macbackup.py` packages the Python modules and both interface languages into `dist/macbackup`. The archive runs outside the checkout with Python 3.11 or later. Rclone, user configuration, credentials, and state live separately. The builder creates an executable only after packaging succeeds and preserves an existing destination. The dotfiles launcher remains available for repository installations.
+
+Tests launched the archive from a temporary directory, compared English and Italian help and exit codes with the dotfiles launcher, and backed up and restored files using disposable plain and encrypted rclone remotes.
+
+### Homebrew release preparation
+
+`scripts/build_macbackup_release.py` creates a versioned tarball and generates a matching Homebrew formula with the tarball's SHA-256 checksum. The formula uses Homebrew's Python 3.14 and puts Homebrew's rclone first on the command's search path. It installs the same executable archive offered for direct download. The package test checks the payload, versioned URL, and checksums. Publication and installation from a public tap remain open.
+
 ## 2026-11-13 — English source and optional Italian catalog (0.15.0)
 
 - Moved the established Italian interface wording out of the main script into the optional sibling `macbackup_locale_it.py`. The main script now defines messages, help, progress labels, errors, and `init` templates in English; `MACBACKUP_LANG=it` selects Italian. The existing English and Italian Zsh completions remain separate.

@@ -10,7 +10,33 @@ Questo manuale descrive il comportamento del programma e usa **esempi**, non la 
 
 ## 1. Installazione e primo controllo
 
-Servono macOS, Python 3.11 o successivo e rclone installati nel `PATH`; il codice Python non richiede pacchetti esterni. Per usare `use_gitignore = true` serve anche Git. Il launcher si trova in `home/.config/scripts/macbackup` e carica il pacchetto Python da `lib/macbackup/` nella stessa copia del repository. Dopo aver installato i dotfiles con `dot.sh`, esegui `~/.config/scripts/macbackup` oppure aggiungi `~/.config/scripts` al `PATH` per usare `macbackup`. Il launcher segue il collegamento fino al repository, che deve restare disponibile. La configurazione operativa predefinita è `~/.config/macbackup/` e lo stato è in `~/.local/state/macbackup/`. Verificare la posizione della configurazione rclone con `rclone config file`.
+macbackup funziona su macOS. Per l'installazione manuale servono Python 3.11 o successivo disponibile come `python3` e rclone nel `PATH`. Il codice Python non richiede pacchetti esterni. Per usare `use_gitignore = true` serve anche Git.
+
+Dopo aver installato i dotfiles con `dot.sh`, esegui `~/.config/scripts/macbackup` oppure aggiungi `~/.config/scripts` al `PATH` per usare `macbackup`. Il launcher segue il symlink fino al repository e carica il pacchetto da `lib/macbackup/`.
+
+### Installazione da un unico file eseguibile
+
+Il file autonomo `macbackup` è un archivio Python eseguibile creato con `zipapp`. Contiene il programma e il catalogo italiano, funziona fuori dal repository e usa il `python3` trovato nel `PATH`. Per installare una copia già pronta, esegui questi comandi dalla directory che contiene il file:
+
+```sh
+mkdir -p ~/.local/bin
+install -m 755 ./macbackup ~/.local/bin/macbackup
+~/.local/bin/macbackup --version
+```
+
+Aggiungi `~/.local/bin` al `PATH` per eseguirlo per nome. L'autocompletamento Zsh è disponibile separatamente tramite l'integrazione dei dotfiles.
+
+Per creare l'archivio da una copia del repository, esegui `python3 scripts/build_macbackup.py` nella sua directory principale. Il file viene creato in `dist/macbackup`. Scegli un'altra destinazione con `--output FILE`. Se la destinazione esiste già, la build la lascia intatta.
+
+### Homebrew (pubblicazione in sospeso)
+
+Dopo la pubblicazione del tap e della release, installa con `brew install kevinmuka/tap/macbackup` e aggiorna con `brew upgrade macbackup`. La formula installa Python e rclone come dipendenze e usa lo stesso archivio eseguibile del download diretto. Non configura gli account cloud né installa l'integrazione Zsh dei dotfiles. Se entrambi i launcher sono nel `PATH`, `command -v macbackup` mostra quale usa la shell.
+
+Per preparare una release, esegui `python3 scripts/build_macbackup_release.py` dalla directory principale del repository. La nuova directory `dist/macbackup-VERSION/` contiene l'eseguibile autonomo, il suo archivio tar, `SHA256SUMS` e `Formula/macbackup.rb`. Pubblica i download con il tag `macbackup-vVERSION`, poi aggiungi al tap la formula generata dalla **stessa build**. La formula verifica il checksum esatto del tarball.
+
+### Primo controllo
+
+Tutti i metodi di installazione usano `~/.config/macbackup/` per la configurazione e `~/.local/state/macbackup/` per lo stato. Per trovare il file di configurazione separato di rclone, usa `rclone config file`.
 
 ```sh
 macbackup --version
