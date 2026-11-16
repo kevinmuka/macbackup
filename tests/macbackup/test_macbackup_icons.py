@@ -10,7 +10,8 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from lib.macbackup import backup, icons, policy
+from lib.macbackup import icons, policy
+from lib.macbackup.commands import backup
 
 from . import test_macbackup_transport as transport_tests
 

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from .i18n import print
-from .icons import ICON_SIDECAR
-from .inventory import mount_inventory
-from .policy import ConfigError, absolute_path
-from .state import operation_lock
-from .transport import TransportError, load_targets, rclone_call, remote_join
-from .ui import MountPulse, operation_activity, progress_quantity, ui
+
+from ..i18n import print
+from ..icons import ICON_SIDECAR
+from ..inventory import mount_inventory
+from ..policy import ConfigError, absolute_path
+from ..state import operation_lock
+from ..transport import TransportError, load_targets, rclone_call, remote_join
+from ..ui import MountPulse, operation_activity, progress_quantity, ui
 
 
 def versions_inventory(targets: dict, requested: str, subtree: bool, area_filter: str,

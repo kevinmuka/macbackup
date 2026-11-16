@@ -12,12 +12,12 @@ import sys
 import time
 import uuid
 
-from .i18n import print
-from .inventory import mount_current_conflicts
-from .policy import ConfigError, Policy, absolute_path, inside
-from .state import operation_lock
-from .transport import TransportError, load_targets, remote_join, transport_env
-from .ui import MountPulse, discard_mount_input, mount_input_wait, terminal_style
+from ..i18n import print
+from ..inventory import mount_current_conflicts
+from ..policy import ConfigError, Policy, absolute_path, inside
+from ..state import operation_lock
+from ..transport import TransportError, load_targets, remote_join, transport_env
+from ..ui import MountPulse, discard_mount_input, mount_input_wait, terminal_style
 
 
 def mount_merged_env(roots: dict[str, str]) -> tuple[str, dict[str, str]]:

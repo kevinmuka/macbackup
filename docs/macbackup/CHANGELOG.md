@@ -8,11 +8,27 @@ When a rule changes, update the manual first if the user contract changes. Then 
 
 ## 2026-11-16 — Internal Python modules (0.16.0)
 
-- Kept `home/.config/scripts/macbackup` as the executable entry point and moved its implementation into `lib/macbackup/`, outside the directory added to `PATH`. Policy, scanning, rclone transport, inventory, backup, mount, forget, versions, restore, verification, UI, and CLI parsing now have separate modules.
-- Moved the existing optional Italian catalog to `lib/macbackup/locales/it.py`. `MACBACKUP_LANG=it` still loads it on demand; English remains the source language. JSON keys, command names, flags, path rules, and remote layout are unchanged.
-- The launcher follows the installed symlink back to the checkout and loads its internal package from there. The Python modules stay outside the shell's command search path and the directories that `dot.sh` links into the home directory.
-- Kept selection rules in the policy module and moved layout reporting into the scan module, so policy does not import the scanner. Tests import the modules they exercise directly.
-- Passed all 225 tests with local fixtures, including local and encrypted rclone remotes. Verified that help for the main command and all subcommands matches the previous version in English and Italian.
+Moved the implementation from the executable script into `lib/macbackup/` so local file selection, remote operations, and terminal output can be changed and tested separately. `home/.config/scripts/macbackup` is now a small launcher. It follows the installed symlink back to the checkout and calls `lib.macbackup.cli.main`. Keeping the package in `lib/` also keeps it outside the shell's command search path and the directories that `dot.sh` links into the home directory. The `__init__.py` files mark `lib`, `macbackup`, `commands`, and `locales` as Python packages.
+
+The remote command implementations live in `commands/`. Shared modules sit directly under `lib/macbackup/`. For example, backup and verify share selection names from `scan.py` and manifest writing from `transport.py`. Restore and forget share the lookup for copies in `current` and `history` from `inventory.py`. Each command can import these helpers directly.
+
+| Module | Responsibility |
+|---|---|
+| `cli.py` | Defines commands, flags, and help, dispatches operations, and translates failures into exit codes. |
+| `policy.py`, `scan.py` | Policy loads and evaluates selection rules. The scanner walks local sources, applies those decisions, and builds the selection and `layout` report. The scanner depends on policy. |
+| `inventory.py`, `transport.py` | Inventory reads and validates remote listings. Transport loads target settings and handles rclone calls, progress statistics, and errors. |
+| `commands/backup.py` | Shares planning across `run`, remote `preview`, and `check --remote`. Coordinates archives and transfers during a run. |
+| `commands/` | Also contains `verify.py`, `versions.py`, `restore.py`, `forget.py`, and `mount.py` for verification, version lookup, restore, planned removal, and read-only mounts. |
+| `state.py`, `icons.py` | Manage the local operation lock and report writes, and capture and restore Finder icon metadata, respectively. |
+| `ui.py`, `i18n.py`, `locales/it.py` | UI formats terminal output and progress. English remains the source language. The localization module loads the existing Italian catalog on demand when `MACBACKUP_LANG=it`. |
+
+The CLI sends `run`, remote `preview`, and `check --remote` to `transport_operation()` in `commands/backup.py`. Each invocation takes the local lock, scans the sources, and calls `transfer_plan()`, which uses the policy and the current remote inventory to plan archives and transfers. Each invocation calculates its own plan from the state it observes.
+
+- `check --remote` validates access and inventories and reports conflicts that a subsequent run can resolve.
+- Remote `preview` lists planned archives and flags plans over `max_delete`. With `--simulate`, it also exercises the comparison and transfer dry run.
+- `run` enforces `max_delete` before writing to the remote. When a file changes area, it archives the old copy before uploading the replacement. It uses rclone for transfers and updates `last-run.json` as phases advance.
+
+Command names, flags, JSON keys, path rules, and remote layout retain their previous contracts. Tests import the modules they exercise directly. All 225 tests passed with local fixtures, including local and encrypted rclone remotes. Help for the main command and all subcommands matched the previous version in English and Italian.
 
 ## 2026-11-13 — English source and optional Italian catalog (0.15.0)
 

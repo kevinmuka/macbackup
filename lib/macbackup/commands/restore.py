@@ -10,12 +10,13 @@ import shutil
 import subprocess
 import tempfile
 import uuid
-from .i18n import print
-from .policy import ConfigError, absolute_path
-from .state import operation_lock
-from .transport import TransportError, load_targets, transport_env
-from .ui import operation_activity, progress_quantity, ui
-from .forget import forget_inventory
+
+from ..i18n import print
+from ..inventory import find_remote_copies
+from ..policy import ConfigError, absolute_path
+from ..state import operation_lock
+from ..transport import TransportError, load_targets, transport_env
+from ..ui import operation_activity, progress_quantity, ui
 
 
 def restore_operation(args, config: Path, home: Path) -> int:
@@ -39,7 +40,7 @@ def restore_operation(args, config: Path, home: Path) -> int:
         with operation_activity('Searching for version to restore', report_non_tty=True,
                                 show_count='entries') as activity:
             activity.matches = 0
-            items = [item for item in forget_inventory(targets, str(requested), False,
+            items = [item for item in find_remote_copies(targets, str(requested), False,
                                                        args.area, activity)
                      if item['kind'] == 'files' and item['target'] == args.target
                      and item['area'] == args.area and (item['version'] or 'current') == args.version]
@@ -91,7 +92,7 @@ def restore_operation(args, config: Path, home: Path) -> int:
             with operation_activity('Checking restored copy', report_non_tty=True,
                                     show_count='entries') as activity:
                 activity.matches = 0
-                refreshed = [new for new in forget_inventory(targets, str(requested), False,
+                refreshed = [new for new in find_remote_copies(targets, str(requested), False,
                                                              args.area, activity)
                              if new['remote_path'] == item['remote_path']]
             if refreshed != [item]:

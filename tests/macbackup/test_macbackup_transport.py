@@ -16,7 +16,8 @@ import time
 import unittest
 from unittest.mock import patch
 
-from lib.macbackup import backup, cli, inventory, policy, scan, state, transport, ui, verify
+from lib.macbackup import cli, inventory, policy, scan, state, transport, ui
+from lib.macbackup.commands import backup, verify
 
 
 SCRIPT = Path(__file__).resolve().parents[2] / "home/.config/scripts/macbackup"

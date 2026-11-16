@@ -182,3 +182,8 @@ def split_layout(policy: Policy, root: Path, pulse: MountPulse | None = None) ->
             'private_subtrees': [groups[key] for key in sorted(groups)],
             'warnings': scan.warnings,
             'note': 'Current local classification; no cloud access. Historical copies are not listed.'}
+
+
+def selected_names(scan: Scan, area: str) -> set[str]:
+    return {entry.path.lstrip("/") + (".rclonelink" if entry.kind == "symlink" else "")
+            for entry in scan.entries if entry.decision.action == area and entry.kind != 'finder-icon'}

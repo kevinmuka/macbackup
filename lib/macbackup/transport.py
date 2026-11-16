@@ -207,3 +207,12 @@ def load_targets(config: Path, target: str, require_enabled: bool = True) -> tup
 
 def remote_join(root: str, relative: str) -> str:
     return root + ("" if root.endswith(":") else "/") + relative
+
+
+def write_manifest(directory: Path, names: list[str]) -> Path:
+    path = directory / "files.list0"
+    with path.open("xb") as stream:
+        os.chmod(path, 0o600)
+        for name in names:
+            stream.write(name.encode("utf-8") + b"\0")
+    return path

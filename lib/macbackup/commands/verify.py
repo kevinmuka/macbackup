@@ -8,15 +8,14 @@ import os
 from pathlib import Path
 import tempfile
 
-from .backup import selected_names, write_manifest
-from .i18n import print
-from .icons import FINDER_ICON, ICON_SIDECAR, icon_snapshot
-from .inventory import mount_inventory
-from .policy import ConfigError, Policy
-from .scan import scan_policy
-from .state import display_safe_path, operation_lock, save_local_report
-from .transport import TransportError, load_targets, rclone_call, remote_join
-from .ui import MountPulse, operation_activity, ui
+from ..i18n import print
+from ..icons import FINDER_ICON, ICON_SIDECAR, icon_snapshot
+from ..inventory import mount_inventory
+from ..policy import ConfigError, Policy
+from ..scan import scan_policy, selected_names
+from ..state import display_safe_path, operation_lock, save_local_report
+from ..transport import TransportError, load_targets, rclone_call, remote_join, write_manifest
+from ..ui import MountPulse, operation_activity, ui
 
 
 def verify_report(source: str, destination: str, names: list[str],

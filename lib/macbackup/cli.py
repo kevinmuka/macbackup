@@ -9,19 +9,19 @@ import json
 from pathlib import Path
 import sys
 
-from .backup import transport_operation
-from .forget import forget_operation
-from .restore import restore_operation
-from .versions import versions_operation
+from .commands.backup import transport_operation
+from .commands.forget import forget_operation
+from .commands.mount import mount_operation
+from .commands.restore import restore_operation
+from .commands.verify import verify_operation
+from .commands.versions import versions_operation
 from .i18n import localized, message, print
 from .icons import restore_icon
-from .mount import mount_operation
 from .policy import ConfigError, Policy, absolute_path, file_kind, init_config
 from .scan import scan_policy, split_layout
 from .state import operation_lock
 from .transport import TransportError
 from .ui import issue_line, operation_activity, print_selection_summary, progress_quantity, terminal_style, ui
-from .verify import verify_operation
 
 
 VERSION = "0.16.0"

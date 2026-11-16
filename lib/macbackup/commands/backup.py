@@ -10,20 +10,17 @@ import sys
 import tempfile
 import uuid
 
-from .i18n import print
-from .icons import FINDER_ICON, ICON_SIDECAR, icon_snapshot
-from .inventory import current_conflict_paths, remote_current_objects
-from .policy import ConfigError, Policy, Scan, absolute_path
-from .scan import scan_policy
-from .state import display_safe_path, operation_lock, save_local_report
-from .transport import TransferInterrupted, TransportError, load_targets, rclone_call, rclone_progress_call, remote_join, transfer_metrics
-from .ui import MountPulse, issue_line, operation_activity, print_selection_summary, progress_quantity, ui
-
-
-def selected_names(scan: Scan, area: str) -> set[str]:
-    return {entry.path.lstrip("/") + (".rclonelink" if entry.kind == "symlink" else "")
-            for entry in scan.entries if entry.decision.action == area and entry.kind != 'finder-icon'}
-
+from ..i18n import print
+from ..icons import FINDER_ICON, ICON_SIDECAR, icon_snapshot
+from ..inventory import current_conflict_paths, remote_current_objects
+from ..policy import ConfigError, Policy, Scan, absolute_path
+from ..scan import scan_policy, selected_names
+from ..state import display_safe_path, operation_lock, save_local_report
+from ..transport import (
+    TransferInterrupted, TransportError, load_targets, rclone_call,
+    rclone_progress_call, remote_join, transfer_metrics, write_manifest,
+)
+from ..ui import MountPulse, issue_line, operation_activity, print_selection_summary, progress_quantity, ui
 
 
 def transfer_plan(policy: Policy, scan: Scan, targets: dict, limit: int,
@@ -144,16 +141,6 @@ def transfer_plan(policy: Policy, scan: Scan, targets: dict, limit: int,
     if not policy.roots and not any_existing:
         raise ConfigError("No source selected and no current copy to archive: rclone operation blocked.")
     return plans
-
-
-
-def write_manifest(directory: Path, names: list[str]) -> Path:
-    path = directory / "files.list0"
-    with path.open("xb") as stream:
-        os.chmod(path, 0o600)
-        for name in names:
-            stream.write(name.encode("utf-8") + b"\0")
-    return path
 
 
 

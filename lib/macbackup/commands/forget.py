@@ -8,86 +8,13 @@ from pathlib import Path
 import re
 import time
 import uuid
-from .i18n import print
-from .icons import ICON_SIDECAR
-from .inventory import mount_inventory
-from .policy import ConfigError, Policy, absolute_path
-from .state import operation_lock
-from .transport import TransportError, load_targets, rclone_call, remote_join
-from .ui import MountPulse, operation_activity, progress_quantity, ui
 
-
-def forget_inventory(targets: dict, requested: str, subtree: bool, area_filter: str,
-                     activity: MountPulse | None = None) -> list[dict]:
-    """List exact current/history objects, independent of the active selector."""
-    wanted = requested.lstrip('/')
-    matches = []
-    for target, areas in targets.items():
-        for area, root in areas.items():
-            if area_filter != 'all' and area != area_filter:
-                continue
-            for kind in ('files', 'macos-icons'):
-                prefix = root if kind == 'files' else remote_join(root, 'macos-icons')
-                for location in ('current', 'history'):
-                    inventory_root = remote_join(prefix, location)
-                    if activity is not None:
-                        listing = mount_inventory(
-                            inventory_root, f'{target}/{area}/{kind}/{location}',
-                            options=('--recursive', '--files-only', '--links', '--hash', '--original'),
-                            activity=activity)
-                    else:
-                        listing = json.loads(rclone_call(
-                            'lsjson', inventory_root, '--recursive', '--files-only',
-                            '--links', '--hash', '--original', missing_ok=True,
-                        ))
-                    seen = set()
-                    for item in listing:
-                        relative = item.get('Path')
-                        if not isinstance(relative, str) or not relative or relative.startswith('/') or any(
-                            part in ('', '.', '..') for part in relative.split('/')
-                        ):
-                            raise TransportError('Cloud inventory contains an invalid path.')
-                        absolute_path('/' + relative)
-                        if relative in seen:
-                            raise TransportError('Duplicate cloud paths; forget blocked.')
-                        seen.add(relative)
-                        if location == 'history':
-                            version, sep, logical = relative.partition('/')
-                            if not sep or not version:
-                                raise TransportError('History version has an invalid path.')
-                        else:
-                            version, logical = None, relative
-                        if kind == 'macos-icons':
-                            if not logical.endswith(ICON_SIDECAR):
-                                raise TransportError('Unexpected item in the icon area.')
-                            logical = logical[:-len(ICON_SIDECAR)]
-                            selected = subtree and (logical == wanted or logical.startswith(wanted + '/'))
-                        else:
-                            if logical.endswith('.rclonelink'):
-                                logical = logical[:-len('.rclonelink')]
-                            selected = (logical == wanted or subtree and logical.startswith(wanted + '/'))
-                        if not selected:
-                            continue
-                        size = item.get('Size')
-                        if type(size) is not int or size < 0:
-                            raise TransportError('Invalid cloud size; forget blocked.')
-                        hashes = item.get('Hashes') or {}
-                        if not isinstance(hashes, dict):
-                            raise TransportError('Invalid cloud hash; forget blocked.')
-                        matches.append({
-                            'target': target, 'area': area, 'kind': kind,
-                            'location': location, 'version': version,
-                            'remote_path': remote_join(inventory_root, relative),
-                            'relative': relative, 'size': size,
-                            'modtime': item.get('ModTime'), 'id': item.get('ID'),
-                            'original_id': item.get('OrigID'),
-                            'hashes': hashes,
-                        })
-                        if activity is not None:
-                            activity.matches += 1
-    matches.sort(key=lambda item: (item['target'], item['area'], item['remote_path']))
-    return matches
-
+from ..i18n import print
+from ..inventory import find_remote_copies
+from ..policy import ConfigError, Policy, absolute_path
+from ..state import operation_lock
+from ..transport import TransportError, load_targets, rclone_call, remote_join
+from ..ui import operation_activity, progress_quantity, ui
 
 
 def write_private_json(path: Path, data: dict) -> None:
@@ -194,7 +121,7 @@ def forget_operation(args, config: Path, home: Path) -> int:
             with operation_activity('Checking forget plan', report_non_tty=True,
                                     show_count='entries') as activity:
                 activity.matches = 0
-                current = forget_inventory(targets, data['requested'], data['subtree'],
+                current = find_remote_copies(targets, data['requested'], data['subtree'],
                                            data['area'], activity)
                 cleanup_roots = (forget_cleanup_roots(targets, data['requested'], data['area'])
                                  if data['subtree'] else [])
@@ -227,7 +154,7 @@ def forget_operation(args, config: Path, home: Path) -> int:
                 with operation_activity('Checking remaining copies', report_non_tty=True,
                                         show_count='entries') as activity:
                     activity.matches = 0
-                    remaining = forget_inventory(targets, data['requested'], data['subtree'],
+                    remaining = find_remote_copies(targets, data['requested'], data['subtree'],
                                                  data['area'], activity)
             except (ConfigError, TransportError) as exc:
                 remaining = None
@@ -279,7 +206,7 @@ def forget_operation(args, config: Path, home: Path) -> int:
         with operation_activity('Searching copies for forget', report_non_tty=True,
                                 show_count='entries') as activity:
             activity.matches = 0
-            items = forget_inventory(targets, str(requested), subtree, args.area, activity)
+            items = find_remote_copies(targets, str(requested), subtree, args.area, activity)
             cleanup_roots = forget_cleanup_roots(targets, str(requested), args.area) if subtree else []
         if len(items) > 10000:
             raise ConfigError('More than 10000 files; narrow the path and create multiple plans.')

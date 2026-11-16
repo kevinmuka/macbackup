@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 
 from .i18n import print
+from .icons import ICON_SIDECAR
 from .policy import ConfigError, absolute_path
 from .transport import TransportError, rclone_call, remote_join, transport_env
 from .ui import MountPulse, mount_input_wait
@@ -193,3 +194,75 @@ def current_conflict_paths(plain: dict[str, bool], private: dict[str, bool]) -> 
     """Directories may overlap; any shared path involving a file may not."""
     return sorted(path for path in plain.keys() & private.keys()
                   if not plain[path] or not private[path])
+
+
+def find_remote_copies(targets: dict, requested: str, subtree: bool, area_filter: str,
+                       activity: MountPulse | None = None) -> list[dict]:
+    """List exact current/history objects, independent of the active selector."""
+    wanted = requested.lstrip('/')
+    matches = []
+    for target, areas in targets.items():
+        for area, root in areas.items():
+            if area_filter != 'all' and area != area_filter:
+                continue
+            for kind in ('files', 'macos-icons'):
+                prefix = root if kind == 'files' else remote_join(root, 'macos-icons')
+                for location in ('current', 'history'):
+                    inventory_root = remote_join(prefix, location)
+                    if activity is not None:
+                        listing = mount_inventory(
+                            inventory_root, f'{target}/{area}/{kind}/{location}',
+                            options=('--recursive', '--files-only', '--links', '--hash', '--original'),
+                            activity=activity)
+                    else:
+                        listing = json.loads(rclone_call(
+                            'lsjson', inventory_root, '--recursive', '--files-only',
+                            '--links', '--hash', '--original', missing_ok=True,
+                        ))
+                    seen = set()
+                    for item in listing:
+                        relative = item.get('Path')
+                        if not isinstance(relative, str) or not relative or relative.startswith('/') or any(
+                            part in ('', '.', '..') for part in relative.split('/')
+                        ):
+                            raise TransportError('Cloud inventory contains an invalid path.')
+                        absolute_path('/' + relative)
+                        if relative in seen:
+                            raise TransportError('Duplicate cloud paths; forget blocked.')
+                        seen.add(relative)
+                        if location == 'history':
+                            version, sep, logical = relative.partition('/')
+                            if not sep or not version:
+                                raise TransportError('History version has an invalid path.')
+                        else:
+                            version, logical = None, relative
+                        if kind == 'macos-icons':
+                            if not logical.endswith(ICON_SIDECAR):
+                                raise TransportError('Unexpected item in the icon area.')
+                            logical = logical[:-len(ICON_SIDECAR)]
+                            selected = subtree and (logical == wanted or logical.startswith(wanted + '/'))
+                        else:
+                            if logical.endswith('.rclonelink'):
+                                logical = logical[:-len('.rclonelink')]
+                            selected = (logical == wanted or subtree and logical.startswith(wanted + '/'))
+                        if not selected:
+                            continue
+                        size = item.get('Size')
+                        if type(size) is not int or size < 0:
+                            raise TransportError('Invalid cloud size; forget blocked.')
+                        hashes = item.get('Hashes') or {}
+                        if not isinstance(hashes, dict):
+                            raise TransportError('Invalid cloud hash; forget blocked.')
+                        matches.append({
+                            'target': target, 'area': area, 'kind': kind,
+                            'location': location, 'version': version,
+                            'remote_path': remote_join(inventory_root, relative),
+                            'relative': relative, 'size': size,
+                            'modtime': item.get('ModTime'), 'id': item.get('ID'),
+                            'original_id': item.get('OrigID'),
+                            'hashes': hashes,
+                        })
+                        if activity is not None:
+                            activity.matches += 1
+    matches.sort(key=lambda item: (item['target'], item['area'], item['remote_path']))
+    return matches
