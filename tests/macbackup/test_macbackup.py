@@ -401,8 +401,9 @@ class LocalSelectorTests(unittest.TestCase):
         for field, value in [('private_directory_names', '[".git", ".GIT"]'),
                              ('ignored_file_names', '[".DS_Store", ".ds_store"]')]:
             with self.subTest(field=field):
+                original_value = '[]' if field == 'private_directory_names' else '[".DS_Store"]'
                 settings.write_text(original.replace(
-                    f'{field} = {"[]" if field == "private_directory_names" else "[\".DS_Store\"]"}',
+                    f'{field} = {original_value}',
                     f'{field} = {value}'))
                 with self.assertRaisesRegex(policy.ConfigError, 'duplicate'):
                     self.policy()

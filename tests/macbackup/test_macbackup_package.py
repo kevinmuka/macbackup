@@ -25,10 +25,13 @@ def build_archive(destination: Path) -> subprocess.CompletedProcess:
                           cwd=destination.parent, capture_output=True, text=True)
 
 
-def archive_environment(environment: dict) -> dict:
+def archive_environment(environment: dict, directory: Path) -> dict:
     env = {key: value for key, value in environment.items()
            if key not in ('PYTHONHOME', 'PYTHONPATH')}
-    env['PATH'] = str(Path(sys.executable).parent) + os.pathsep + env.get('PATH', '')
+    python_bin = directory / 'python-bin'
+    python_bin.mkdir()
+    (python_bin / 'python3').symlink_to(sys.executable)
+    env['PATH'] = str(python_bin) + os.pathsep + env.get('PATH', '')
     return env
 
 
@@ -68,7 +71,7 @@ class PackageTests(unittest.TestCase):
                         and '__pycache__' not in entry.split('/'))
                     for entry in members
                 ), members)
-            env = archive_environment(os.environ) | {'HOME': str(work)}
+            env = archive_environment(os.environ, work) | {'HOME': str(work)}
             for language in ('en', 'it'):
                 with self.subTest(language=language):
                     env['MACBACKUP_LANG'] = language
@@ -134,7 +137,7 @@ class ArchiveRoundTripTests(unittest.TestCase):
         built = build_archive(executable)
         self.assertEqual(built.returncode, 0, built.stderr)
         self.rules(private=True)
-        env = archive_environment(self.environment) | {'MACBACKUP_LANG': 'en'}
+        env = archive_environment(self.environment, self.base) | {'MACBACKUP_LANG': 'en'}
 
         def run(*args):
             result = subprocess.run([str(executable), *args], cwd=self.base,
