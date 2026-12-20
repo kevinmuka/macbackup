@@ -5,7 +5,7 @@ These instructions apply to the standalone macbackup repository.
 ## Start with the checkout in use
 
 - Identify which repository and branch contain the implementation before editing. Use the current code and tests to confirm behavior. Read the relevant manual section, then the policy guide or changelog when you need the reason for a decision.
-- The dotfiles repository can pin this checkout under `tools/macbackup/`. Keep the dotfiles launcher and Zsh bridge small. When updating that integration, pin a commit that other checkouts can fetch.
+- BackupKit can pin this repository as its `macbackup/` submodule. In the dotfiles checkout the resulting path is `tools/backupkit/macbackup/`. Follow the applicable BackupKit and dotfiles instructions when changing that integration. Keep the launcher and Zsh bridge small, publish a tested, fetchable macbackup commit first, then update the BackupKit gitlink and the dotfiles suite pin in that order.
 
 The implementation lives in `app/` and tests live in `tests/macbackup/`. The launcher is `bin/macbackup`, both Zsh completions live in `completions/zsh/`, and the release builders live in `scripts/`. Read `README.md` for the English manual, `README.it.md` for Italian, and `docs/` for the policy guide, technical history, and roadmap. If you have access to the shared Notion project page, use it for goals and decision context. Keep implementation instructions and specifications in Git so a checkout is sufficient to work on the project.
 
