@@ -1,5 +1,7 @@
 # macbackup: selection policy design
 
+**Documented macbackup version: `0.16.0`.**
+
 This is a detailed reference for **using and maintaining** the implemented selection policy. It covers configuration syntax, the full decision order, the scope of each exception, examples, cloud consequences, and the reasons behind the rules. The [English user manual](../README.md) and [Italian manual](../README.it.md) cover the complete command workflow; the [changelog](CHANGELOG.md) records when behavior changed; the [TODO](TODO.md) holds unfinished work. For a behavior change, check the current script and tests before relying on this document. Examples here are synthetic and do not describe anyone's current backup.
 
 Use **Part I** as a configuration and troubleshooting reference. **Part II** records the design reasons, safety properties, and known limits for readers changing the implementation or evaluating a validation rule.

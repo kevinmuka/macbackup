@@ -8,6 +8,9 @@ Questa è la traduzione italiana del [manuale principale in inglese](README.md).
 
 Questo manuale descrive il comportamento del programma e usa **esempi**, non la configurazione di un computer specifico. Per vedere la propria selezione usare `macbackup check` e `macbackup preview --local`; per l'ultimo trasferimento usare `macbackup status`. La [guida alle policy](docs/POLICY_DESIGN.md) separa uso dettagliato ed esempi dalle motivazioni e dalle invarianti; la cronologia delle modifiche e dei collaudi è in [CHANGELOG.md](docs/CHANGELOG.md).
 
+Per lo sviluppo consulta le [istruzioni per i contributori](AGENTS.md) e
+il [lavoro aperto](docs/TODO.md).
+
 ## 1. Installazione e primo controllo
 
 macbackup funziona su macOS. Per l'installazione manuale servono Python 3.11 o successivo disponibile come `python3` e rclone nel `PATH`. Il codice Python non richiede pacchetti esterni. Per usare `use_gitignore = true` serve anche Git.
@@ -60,6 +63,12 @@ source ~/.zsh/integrations/macbackup.zsh    # aggiorna l'autocompletamento nella
 Per tornare all'inglese, eseguire `unset MACBACKUP_LANG` e ricaricare l'integrazione Zsh con lo stesso comando `source`. `MACBACKUP_LANG=en` seleziona esplicitamente l'inglese. I moduli interni usano l'inglese come lingua sorgente, anche per aiuto, errori, avanzamento e commenti creati da `init`. Le formulazioni italiane già presenti sono conservate nel catalogo opzionale `app/locales/it.py`, caricato solo con `MACBACKUP_LANG=it`. La scelta non cambia i comandi, le flag, i nomi dei campi JSON, i percorsi o le regole di backup. Le stringhe esplicative dei nuovi resoconti seguono la lingua attiva; `status` mostra i resoconti già salvati nella lingua originale, senza modificarli. La lingua dell'autocompletamento viene scelta quando si carica l'integrazione Zsh, quindi cambiare la variabile in una shell già aperta richiede il nuovo `source`.
 
 ## 2. Posizione sul Mac e rapporto con Git
+
+macbackup può essere installato da un checkout del suo repository autonomo o
+dal submodule `macbackup/` fissato da [BackupKit](https://github.com/kevinmuka/backupkit).
+La versione e il processo di rilascio del componente sono indipendenti da quelli
+della suite. Per la storia dell'integrazione consulta il
+[changelog della suite](https://github.com/kevinmuka/backupkit/blob/main/CHANGELOG.md).
 
 | Elemento | Percorso tipico |
 |---|---|

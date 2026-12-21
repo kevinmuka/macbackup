@@ -1,10 +1,14 @@
 # macbackup: user manual
 
-**Documented macbackup version: `0.16.0`.** Check the installed version with `macbackup --version`.
+**Documented macbackup version: `0.16.0`.**
+Check the installed version with `macbackup --version`.
 
 `macbackup` selects files and directories on a Mac, copies them through rclone, and separates readable files (`plain`) from files encrypted with rclone crypt (`private`). The remote layout mirrors original paths and keeps previous copies in `history`. It is neither a bootable Mac backup nor a consistent snapshot of running applications.
 
 This is the **primary, current manual**. It uses examples rather than one computer's configuration. An [Italian translation](README.it.md) is also available. The [policy reference](docs/POLICY_DESIGN.md) separates detailed usage and examples from design reasons and invariants; the [technical changelog](docs/CHANGELOG.md) records when behavior changed and how it was tested. For your actual selection, use `macbackup check` and `macbackup preview --local`; for the last transfer, use `macbackup status`.
+
+For development, see the [contributor instructions](AGENTS.md) and
+[open work](docs/TODO.md).
 
 ## 1. Installation and first check
 
@@ -58,6 +62,12 @@ source ~/.zsh/integrations/macbackup.zsh    # reload completion in this shell
 Use `unset MACBACKUP_LANG` and reload the integration to return to English; `MACBACKUP_LANG=en` explicitly selects English. English is the source language throughout the internal modules, including help, errors, progress labels, and generated `init` comments. Established Italian wording is kept in the optional catalog `app/locales/it.py`, loaded only for `MACBACKUP_LANG=it`. This setting does not change commands, flags, JSON field names, paths, or backup rules. Explanatory strings in new reports use the active language. `status` displays previously saved reports in their original language without rewriting them. Completion chooses its language when the Zsh integration is loaded, so changing the variable in an open shell requires sourcing it again.
 
 ## 2. Location on the Mac and relationship with Git
+
+macbackup can be installed from its standalone source checkout or from the
+`macbackup/` submodule pinned by [BackupKit](https://github.com/kevinmuka/backupkit).
+The component version and release process are independent of the suite's.
+See the [suite changelog](https://github.com/kevinmuka/backupkit/blob/main/CHANGELOG.md)
+for the history of the suite integration.
 
 | Item | Typical location |
 |---|---|

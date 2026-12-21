@@ -3,6 +3,7 @@
 import hashlib
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -10,6 +11,8 @@ import tarfile
 import tempfile
 import unittest
 from zipfile import ZipFile
+
+from app import __version__
 
 from . import test_macbackup_transport as transport_tests
 
@@ -36,6 +39,36 @@ def archive_environment(environment: dict, directory: Path) -> dict:
 
 
 class PackageTests(unittest.TestCase):
+    def test_documented_version_matches_launcher(self):
+        self.assertRegex(__version__, r'^\d+\.\d+\.\d+$')
+        with tempfile.TemporaryDirectory() as directory:
+            for language in ('en', 'it'):
+                with self.subTest(language=language):
+                    result = subprocess.run(
+                        [sys.executable, str(SCRIPT), '--version'], cwd=directory,
+                        env={**os.environ, 'MACBACKUP_LANG': language},
+                        capture_output=True, text=True, check=True,
+                    )
+                    self.assertEqual(result.stdout.strip(), f'macbackup {__version__}')
+
+        label = f'**Documented macbackup version: `{__version__}`.**'
+        labels = {
+            'README.md': label,
+            'README.it.md': f'**Versione di macbackup documentata: `{__version__}`.**',
+            'AGENTS.md': label,
+            'docs/POLICY_DESIGN.md': label,
+            'docs/CHANGELOG.md': label,
+            'docs/TODO.md': label,
+        }
+        for document, expected in labels.items():
+            with self.subTest(document=document):
+                lines = (REPO / document).read_text(encoding='utf-8').splitlines()
+                self.assertTrue(any(line.startswith(expected) for line in lines),
+                                f'{document}: expected {expected}')
+        changelog = (REPO / 'docs/CHANGELOG.md').read_text(encoding='utf-8')
+        self.assertRegex(changelog, r'(?m)^## \d{4}-\d{2}-\d{2} — .+ \('
+                         + re.escape(__version__) + r'\)$')
+
     def test_only_the_command_is_in_bin(self):
         self.assertTrue((REPO / 'app/locales/it.py').is_file())
         self.assertEqual({path.name for path in SCRIPT.parent.iterdir()}, {'macbackup'})
@@ -102,10 +135,11 @@ class PackageTests(unittest.TestCase):
             built = subprocess.run(command, cwd=directory, capture_output=True, text=True)
             self.assertEqual(built.returncode, 0, built.stderr)
             executable = release / 'macbackup'
-            version = subprocess.check_output(
+            reported_version = subprocess.check_output(
                 [sys.executable, str(executable), '--version'], cwd=directory, text=True
-            ).strip().removeprefix('macbackup ')
-            archive = release / f'macbackup-{version}.tar.gz'
+            ).strip()
+            self.assertEqual(reported_version, f'macbackup {__version__}')
+            archive = release / f'macbackup-{__version__}.tar.gz'
             with tarfile.open(archive) as bundle:
                 self.assertEqual(bundle.getnames(), ['macbackup'])
                 self.assertTrue(bundle.getmember('macbackup').mode & 0o111)
@@ -117,7 +151,8 @@ class PackageTests(unittest.TestCase):
             sums = (release / 'SHA256SUMS').read_text().splitlines()
             self.assertEqual(sums, [f'{digest}  {name}' for name, digest in hashes.items()])
             formula = (release / 'Formula/macbackup.rb').read_text()
-            self.assertIn(f'https://github.com/kevinmuka/macbackup/releases/download/macbackup-v{version}/{archive.name}"', formula)
+            self.assertIn(f'version "{__version__}"', formula)
+            self.assertIn(f'https://github.com/kevinmuka/macbackup/releases/download/macbackup-v{__version__}/{archive.name}"', formula)
             self.assertIn(f'sha256 "{hashes[archive.name]}"', formula)
 
             rebuilt = subprocess.run(command, cwd=directory, capture_output=True, text=True)

@@ -1,14 +1,38 @@
 # macbackup: technical changelog and test record
 
+**Documented macbackup version: `0.16.0`.**
+
 This record preserves decisions, changes, and tests useful to macbackup maintainers, including future agents. It covers major milestones rather than every intermediate version. The [user manual](../README.md) describes current behavior; an [Italian translation](../README.it.md) is available for readers who prefer it. The [policy reference](POLICY_DESIGN.md) separates detailed policy usage from the enduring rationale and invariants, outside this chronology. The script, tests, and local configuration remain authoritative. Counts and paths below are **historical snapshots**, not values to copy or claims about the current backup.
 
-When a rule changes, update the manual first if the user contract changes. Then record the reason, risk, tests, and remaining limits here. Do not publish secrets, tokens, or personal inventories.
+When a rule changes, update the manual first if the user contract changes. Then record the reason, risk, tests, and remaining limits here. Track unfinished work in the [TODO](TODO.md). Do not publish secrets, tokens, or personal inventories.
 
 ---
 
-## Repository split (unreleased)
+## Release status and provenance
 
-The standalone checkout holds the Python package in `app/`, the launcher in `bin/`, both Zsh completion definitions in `completions/zsh/`, and the release builders in `scripts/`. The launcher and zipapp import the same package. The checkout directory can have any name. The Homebrew formula now targets this repository's releases. The original dotfiles repository retains the earlier commit history and can pin this checkout as a submodule.
+Macbackup has an independent `MAJOR.MINOR.PATCH` source version in `app/__init__.py`, reported by `macbackup --version` and used by the release builder. The [contributor instructions](../AGENTS.md#versioning-and-documentation) describe how to maintain the documented version and release metadata. The entries below record development milestones. Historical intermediate versions may be represented by a later consolidated commit in the imported history. Publication of a release is recorded explicitly; publishing source or updating a submodule pin does not publish release artifacts.
+
+## 2026-12-21 — Versioned documentation baseline (0.16.0)
+
+Moved the existing version constant to `app/__init__.py` and aligned the version labels across both manuals, the policy guide, contributor instructions, changelog and TODO. The version-alignment test checks these labels, the dated changelog entry and the launcher's version output in both languages against the package version. Packaging tests check the built command, release archive name, formula version and download URL against the same source version. The source version remains `0.16.0`.
+
+After the shared suite versioning conventions were established, the contributor instructions were aligned with [BackupKit's common rules](https://github.com/kevinmuka/backupkit/blob/main/AGENTS.md#versioning-and-releases). Macbackup keeps its own version source, bilingual document list and release packaging checks. The existing alignment test already covers the dated version entry. Both manuals link to the suite's separate integration history.
+
+All 230 tests passed with Python 3.11.13 and 3.14.0 using disposable homes and synthetic data, including the executable archive and release packaging checks. Deliberately changing the policy guide's version in a temporary copy caused the alignment test to fail. No live cloud or published tap installation was tested.
+
+After aligning the contributor instructions and manuals with BackupKit, the six focused version and packaging tests passed again on both interpreters.
+
+## 2026-12-20 — BackupKit integration guidance (0.16.0)
+
+Documented the nested checkout `tools/backupkit/macbackup/` and publication order in `e3e9a85`. Macbackup retains its own repository, version and release process. BackupKit pins a specific macbackup commit, and dotfiles pin BackupKit.
+
+## 2026-12-18 — Python 3.11 test compatibility (0.16.0)
+
+Fixed the policy test's f-string syntax and made the executable archive tests resolve `python3` to the interpreter running the suite, including when Homebrew installs multiple Python versions (`22671af`). All 229 tests passed with Python 3.11.13 and 3.14.0. The runtime and source version were unchanged.
+
+## 2026-11-23 — Repository split and standalone layout (0.16.0)
+
+The standalone checkout holds the Python package in `app/`, the launcher in `bin/`, both Zsh completion definitions in `completions/zsh/`, and the release builders in `scripts/`. The launcher and zipapp import the same package. The checkout directory can have any name. The Homebrew formula now targets this repository's releases. The standalone history includes macbackup's development commits extracted from dotfiles.
 
 All 229 macbackup tests passed after the move to `app/`. The release build produced the executable zipapp and a matching Homebrew formula and checksum file. The built command ran, the formula passed Ruby syntax validation, and both artifact checksums matched.
 
@@ -120,14 +144,14 @@ The lasting reasons for these rules and their safety boundaries are collected in
 
 - Interactive `verify` displays completed file checks against the selected count for each area and kind. The count includes differences and errors; it may pause during remote listing or large-file checks. JSON fields and verification semantics are unchanged.
 
-## 2026-11-06 — English primary documentation
+## 2026-11-06 — English primary documentation (0.12.7)
 
 - Rewrote `README.md` as the primary English user manual and retained the earlier Italian manual in `README.it.md`. The technical changelog is maintained in English only. Command examples remain generic, with no personal configuration or backup inventory.
 - The English manual keeps the operational contracts for selection precedence, local and remote checks, archives, mounts, version search, restore, verification, and two-phase removal. Review script and tests before treating this record as the current behavioral specification.
 
 ---
 
-## 2026-11-06 — interface language
+## 2026-11-06 — interface language (0.12.7)
 
 - Terminal output, `--help`, Zsh completion descriptions, and progress bars default to English. `MACBACKUP_LANG=it` selects Italian without a new flag; reloading the Zsh integration refreshes completion in an open shell.
 - Command names, options, JSON field names, and displayed paths remain stable. New reports may contain explanatory strings in the active language. `status` reads old reports without rewriting them.
@@ -135,7 +159,7 @@ The lasting reasons for these rules and their safety boundaries are collected in
 
 ---
 
-## 2026-11-06 — user manual separated from technical history
+## 2026-11-06 — user manual separated from technical history (0.12.7)
 
 - Rebuilt the manual around configuration, precedence, remote layout, commands, and recovery. Removed personal home paths, temporary preview counts, one account's state, and chronological test stories.
 - The example TOML uses `max_delete = 100` as a **configurable example**, while explaining that `init` creates `25`. The explicit-only example has eight names including `.git` and `.astro`; two generated-output exclusions demonstrate absolute paths rather than global basename rules.

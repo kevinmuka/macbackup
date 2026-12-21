@@ -1,6 +1,11 @@
 # macbackup — Technical TODO & Review Findings
 
+**Documented macbackup version: `0.16.0`.**
+
 Open items from the code, test, and documentation review. Recheck each against the current script before implementation.
+See the [manual](../README.md) for supported behavior and the
+[changelog](CHANGELOG.md) for completed work and verification. Cross-component
+work is tracked in the [BackupKit TODO](https://github.com/kevinmuka/backupkit/blob/main/TODO.md).
 
 ---
 

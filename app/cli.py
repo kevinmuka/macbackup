@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import sys
 
+from . import __version__
 from .commands.backup import transport_operation
 from .commands.forget import forget_operation
 from .commands.mount import mount_operation
@@ -22,10 +23,6 @@ from .scan import scan_policy, split_layout
 from .state import operation_lock
 from .transport import TransportError
 from .ui import issue_line, operation_activity, print_selection_summary, progress_quantity, terminal_style, ui
-
-
-VERSION = "0.16.0"
-
 
 
 class LocalizedArgumentParser(argparse.ArgumentParser):
@@ -53,7 +50,7 @@ def make_parser() -> argparse.ArgumentParser:
         description="macbackup: protected file selection, preview and backup using rclone.",
         epilog='In path lists, directories need a trailing /; files and symlinks do not.'
     )
-    parser.add_argument("--version", action="version", version=f"macbackup {VERSION}")
+    parser.add_argument("--version", action="version", version=f"macbackup {__version__}")
     parser.add_argument("--config-dir", metavar="PATH", help="absolute directory containing path lists and settings.toml")
     commands = parser.add_subparsers(dest="command", required=True,
                                      parser_class=LocalizedArgumentParser)
